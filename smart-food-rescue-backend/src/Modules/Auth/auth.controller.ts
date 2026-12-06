@@ -10,11 +10,11 @@ const router = Router();
 router.post("/signup", validation(validators.signupSchema), authService.signup);
 router.post("/login", validation(validators.loginSchema), authService.login);
 
-router.patch(
-  "/confirmEmail",
-  validation(validators.confirmEmailSchema),
-  authService.confirmEmail,
-);
+// router.patch(
+//   "/confirmEmail",
+//   validation(validators.confirmEmailSchema),
+//   authService.confirmEmail,
+// );
 
 router.post(
   "/refresh-token",

@@ -16,7 +16,7 @@ export interface IUser {
   userName?: string;
 
   email: string;
-  confirmEmailOTP?: string;
+  // confirmEmailOTP?: string;
   confirmedAt?: Date;
 
   password: string;
@@ -62,7 +62,7 @@ export const userSchema = new Schema<IUser>(
       lowercase: true,
       trim: true,
     },
-    confirmEmailOTP: String,
+    // confirmEmailOTP: String,
     confirmedAt: Date,
     password: { type: String, required: true },
     resetPasswordOTP: String,
@@ -138,17 +138,17 @@ userSchema.pre(
       this.password = await generateHash(this.password);
     }
 
-    if (this.wasNew && !this.confirmedAt) {
-      const otp = generateOTP();
-      this.confirmEmailOTP = await generateHash(otp);
+    // if (this.wasNew && !this.confirmedAt) {
+    //   const otp = generateOTP();
+    //   this.confirmEmailOTP = await generateHash(otp);
 
-      // متبعتش الـ hashed otp بالغلط، ابعت الـ plain otp اللي المستخدم هيدخله
-      emailEvents.emit("confirmEmail", {
-        to: this.email,
-        userName: this.userName,
-        otp,
-      });
-    }
+    //   // متبعتش الـ hashed otp بالغلط، ابعت الـ plain otp اللي المستخدم هيدخله
+    //   emailEvents.emit("confirmEmail", {
+    //     to: this.email,
+    //     userName: this.userName,
+    //     otp,
+    //   });
+    // }
   },
 );
 

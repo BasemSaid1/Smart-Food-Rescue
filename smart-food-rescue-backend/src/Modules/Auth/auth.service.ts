@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { IConfirmEmailDTO, ILoginDTO, ISignupDTO } from "./auth.dto";
+import { ILoginDTO, ISignupDTO } from "./auth.dto";
 import { UserModel } from "../../DB/Models/user.model";
 import {
   BadRequestsExceptions,
@@ -8,10 +8,7 @@ import {
 } from "../../Utils/response/error.response";
 import { compareHash } from "../../Utils/security/hash";
 import { createLoginCredentials } from "../../Utils/security/token";
-import {
-  RoleEnum,
-  VerificationStatusEnum,
-} from "../../Utils/enums/user.enum";
+import { RoleEnum, VerificationStatusEnum } from "../../Utils/enums/user.enum";
 import { FoodCategoryEnum } from "../../Utils/enums/donation.enum";
 
 class AuthService {
@@ -76,35 +73,6 @@ class AuthService {
         },
       },
     });
-  };
-
-  confirmEmail = async (req: Request, res: Response): Promise<Response> => {
-    const { email, otp }: IConfirmEmailDTO = req.body;
-
-    const user = await UserModel.findOne({
-      email,
-      confirmEmailOTP: { $exists: true },
-      confirmedAt: { $exists: false },
-    });
-
-    if (!user || !user.confirmEmailOTP)
-      throw new NotFoundExceptions("Invalid Account");
-
-    if (!(await compareHash(otp, user.confirmEmailOTP)))
-      throw new BadRequestsExceptions("Invalid OTP");
-
-    await UserModel.updateOne(
-      {
-        email,
-      },
-      {
-        confirmedAt: new Date(),
-        $unset: { confirmEmailOTP: true },
-        $inc: { __v: 1 },
-      },
-    );
-
-    return res.status(200).json({ message: "Email Confirmed successfully" });
   };
 
   login = async (req: Request, res: Response): Promise<Response> => {

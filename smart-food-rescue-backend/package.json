@@ -4,10 +4,10 @@
   "description": "Smart Food Rescue - food waste reduction platform (graduation project)",
   "main": "dist/index.js",
   "scripts": {
-    "dev": " concurrently  \"tsc --watch\"  \"node --watch ./dist/index.js\"  ",
+    "dev": "concurrently \"tsc --watch\" \"node --watch ./dist/index.js\"",
     "build": "tsc",
     "start": "node ./dist/index.js",
-    "seed": "node ./dist/seed.js",
+    "create-admin": "npm run build && node ./dist/create-admin.js",
     "test": "npm run build && node --test \"dist/tests/*.test.js\"",
     "eval": "npm run build && node dist/eval/evaluate.js"
   },

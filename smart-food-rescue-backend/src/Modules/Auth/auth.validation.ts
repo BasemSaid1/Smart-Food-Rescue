@@ -17,12 +17,12 @@ export const loginSchema = {
   }),
 };
 
-export const confirmEmailSchema = {
-  body: z.strictObject({
-    email: z.email({ error: "Invalid Email Address" }),
-    otp: z.string().regex(/^\d{6}$/, { error: "Invalid OTP" }),
-  }),
-};
+// export const confirmEmailSchema = {
+//   body: z.strictObject({
+//     email: z.email({ error: "Invalid Email Address" }),
+//     otp: z.string().regex(/^\d{6}$/, { error: "Invalid OTP" }),
+//   }),
+// };
 
 export const signupSchema = {
   body: z

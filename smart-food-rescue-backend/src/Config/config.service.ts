@@ -12,10 +12,10 @@ export const env = {
   // db
   MONGO_URI: process.env.MONGO_URI as string,
   //email
-  EMAIL_HOST: process.env.EMAIL_HOST,
-  EMAIL_PORT: Number(process.env.EMAIL_PORT) || 587,
-  EMAIL_USERNAME: process.env.EMAIL_USERNAME as string,
-  EMAIL_PASSWORD: process.env.EMAIL_PASSWORD as string,
+  // EMAIL_HOST: process.env.EMAIL_HOST,
+  // EMAIL_PORT: Number(process.env.EMAIL_PORT) || 587,
+  // EMAIL_USERNAME: process.env.EMAIL_USERNAME as string,
+  // EMAIL_PASSWORD: process.env.EMAIL_PASSWORD as string,
   //jwt
   ACCESS_DONOR_SIGNATURE: process.env.ACCESS_DONOR_SIGNATURE as string,
   ACCESS_CHARITY_SIGNATURE: process.env.ACCESS_CHARITY_SIGNATURE as string,
