@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, errorMessage } from "../../lib/api";
-import type { Donation, RankedItem } from "../../types";
+import type {
+  Donation,
+  FoodCategory,
+  RankedItem,
+  RejectedItem,
+} from "../../types";
 import { ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatDateTime, timeLeft } from "../../lib/format";
@@ -11,6 +16,12 @@ export const DonorDonationDetail = () => {
   const [donation, setDonation] = useState<Donation | null>(null);
   const [recommendations, setRecommendations] = useState<RankedItem[]>([]);
   const [source, setSource] = useState<"rules" | "gemini">("rules");
+  const [rejected, setRejected] = useState<RejectedItem[]>([]);
+  const [classification, setClassification] = useState<{
+    category: FoodCategory | null;
+    tags: string[];
+    source: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState("");
@@ -42,11 +53,19 @@ export const DonorDonationDetail = () => {
       const response = await api<{
         source: "rules" | "gemini";
         items: RankedItem[];
+        rejected: RejectedItem[];
+        donationCategory: {
+          category: FoodCategory | null;
+          tags: string[];
+          source: string;
+        };
       }>("/ai/recommendations", {
         method: "POST",
         body: { donationId },
       });
       setRecommendations(response.data.items);
+      setRejected(response.data.rejected ?? []);
+      setClassification(response.data.donationCategory ?? null);
       setSource(response.data.source);
     } catch (caught) {
       setError(errorMessage(caught));
@@ -80,10 +99,16 @@ export const DonorDonationDetail = () => {
           <p className="mt-3 text-sm text-slate-600">{donation.description}</p>
         ) : null}
 
-        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <dt className="text-slate-500">Pickup</dt>
             <dd>{donation.pickupAddress}</dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">Prepared</dt>
+            <dd>
+              {formatDateTime(donation.preparedAt)} ({donation.storageType})
+            </dd>
           </div>
           <div>
             <dt className="text-slate-500">Available from</dt>
@@ -94,6 +119,18 @@ export const DonorDonationDetail = () => {
             <dd>{formatDateTime(donation.expiresAt)}</dd>
           </div>
         </dl>
+
+        <p className="mt-3 text-xs text-slate-500">
+          Category {donation.category} (
+          {donation.categorySource === "Gemini"
+            ? "suggested by Gemini, confirmed by you"
+            : "set by you"}
+          )
+          {donation.tags?.length ? ` - tags: ${donation.tags.join(", ")}` : ""}
+        </p>
+        <p className="mt-1 text-xs text-slate-400">
+          Storage limits are educational estimates, not a food safety certificate.
+        </p>
       </div>
 
       <div className="card space-y-3">
@@ -120,6 +157,15 @@ export const DonorDonationDetail = () => {
             <p className="text-xs uppercase tracking-wide text-slate-400">
               source: {source === "gemini" ? "Gemini" : "built-in rules"}
             </p>
+            {classification?.category ? (
+              <p className="text-xs text-slate-500">
+                Gemini read the description as {classification.category}
+                {classification.tags.length
+                  ? ` (${classification.tags.join(", ")})`
+                  : ""}
+                .
+              </p>
+            ) : null}
             <ol className="space-y-2">
               {recommendations.map((item, index) => (
                 <li
@@ -139,6 +185,19 @@ export const DonorDonationDetail = () => {
               ))}
             </ol>
           </>
+        ) : null}
+
+        {rejected.length > 0 ? (
+          <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <p className="font-medium">Removed by the eligibility filter</p>
+            <ul className="mt-1 space-y-0.5">
+              {rejected.map((item) => (
+                <li key={item.id}>
+                  {item.name}: {item.reasons.join(", ")}
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </div>
     </div>

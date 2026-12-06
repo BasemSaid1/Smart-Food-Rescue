@@ -21,6 +21,12 @@ export const updateProfileSchema = {
       organizationName: z.string().min(3).max(120).optional(),
       registrationNumber: z.string().min(3).max(60).optional(),
       capacityKg: z.number().min(0).max(100000).optional(),
+      acceptedCategories: z
+        .array(
+          z.enum(["Cooked", "Bakery", "Produce", "Dairy", "Canned", "Other"]),
+        )
+        .max(6)
+        .optional(),
       location: z
         .object({
           lat: z.number().min(-90).max(90),

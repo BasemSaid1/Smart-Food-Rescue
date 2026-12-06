@@ -84,6 +84,20 @@ export const Layout = () => {
         </header>
 
         <main className="mx-auto w-full max-w-6xl px-5 py-6">
+          {user.role === "Charity" && user.verificationStatus !== "Approved" ? (
+            <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              <p className="font-medium">
+                {user.verificationStatus === "Rejected"
+                  ? "Your charity account was rejected by the admin."
+                  : "Your charity account is waiting for admin approval."}
+              </p>
+              <p className="mt-1 text-xs">
+                You can browse food, but requesting food and AI matching stay
+                locked until the admin approves the account.
+                {user.verificationNote ? ` Note: ${user.verificationNote}` : ""}
+              </p>
+            </div>
+          ) : null}
           <Outlet />
         </main>
       </div>

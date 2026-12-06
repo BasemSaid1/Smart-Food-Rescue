@@ -10,6 +10,7 @@ export const CharityDonationDetail = () => {
   const { donationId } = useParams();
   const navigate = useNavigate();
   const [donation, setDonation] = useState<Donation | null>(null);
+  const [eligibility, setEligibility] = useState<Donation["eligibility"]>(undefined);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -19,10 +20,12 @@ export const CharityDonationDetail = () => {
     if (!donationId) return;
     setLoading(true);
     try {
-      const response = await api<{ donation: Donation }>(
-        `/donations/${donationId}`,
-      );
+      const response = await api<{
+        donation: Donation;
+        eligibility: Donation["eligibility"];
+      }>(`/donations/${donationId}`);
       setDonation(response.data.donation);
+      setEligibility(response.data.eligibility);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -78,7 +81,7 @@ export const CharityDonationDetail = () => {
           <p className="mt-3 text-sm text-slate-600">{donation.description}</p>
         ) : null}
 
-        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <dt className="text-slate-500">Pickup</dt>
             <dd>{donation.pickupAddress}</dd>
@@ -88,10 +91,52 @@ export const CharityDonationDetail = () => {
             <dd>{personName(donor ?? undefined)}</dd>
           </div>
           <div>
+            <dt className="text-slate-500">Prepared</dt>
+            <dd>
+              {formatDateTime(donation.preparedAt)} ({donation.storageType})
+            </dd>
+          </div>
+          <div>
             <dt className="text-slate-500">Expires</dt>
             <dd>{formatDateTime(donation.expiresAt)}</dd>
           </div>
         </dl>
+
+        {donation.tags?.length ? (
+          <div className="mt-3 flex flex-wrap gap-1">
+            {donation.tags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600"
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {eligibility ? (
+          <div
+            className={`mt-3 rounded-lg px-3 py-2 text-xs ${
+              eligibility.eligible
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-amber-50 text-amber-800"
+            }`}
+          >
+            {eligibility.eligible ? (
+              <p>
+                Matches your profile: pickup window {eligibility.windowHours}h
+                within the {eligibility.safeHours}h {donation.storageType}{" "}
+                estimate, and you accept {donation.category}.
+              </p>
+            ) : (
+              <p>Not matchable for your charity: {eligibility.reasons.join(", ")}.</p>
+            )}
+            <p className="mt-1 text-slate-500">
+              Educational estimate, not a food safety certificate.
+            </p>
+          </div>
+        ) : null}
       </div>
 
       <div className="card space-y-3">
@@ -114,13 +159,19 @@ export const CharityDonationDetail = () => {
         <button
           className="btn-primary"
           onClick={() => void request()}
-          disabled={sending || donation.status !== "Available"}
+          disabled={
+            sending ||
+            donation.status !== "Available" ||
+            eligibility?.eligible === false
+          }
         >
           {sending
             ? "Sending..."
-            : donation.status === "Available"
-              ? "Send request"
-              : "Not available"}
+            : eligibility?.eligible === false
+              ? "Not eligible for your charity"
+              : donation.status === "Available"
+                ? "Send request"
+                : "Not available"}
         </button>
       </div>
     </div>

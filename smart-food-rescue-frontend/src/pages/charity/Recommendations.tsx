@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, errorMessage } from "../../lib/api";
-import type { Donation, RankedItem } from "../../types";
+import type { Donation, RankedItem, RejectedItem } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { timeLeft } from "../../lib/format";
 
 export const Recommendations = () => {
   const [items, setItems] = useState<RankedItem[]>([]);
+  const [rejected, setRejected] = useState<RejectedItem[]>([]);
   const [source, setSource] = useState<"rules" | "gemini">("rules");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -15,10 +16,13 @@ export const Recommendations = () => {
     setLoading(true);
     setError("");
     try {
-      const response = await api<{ source: "rules" | "gemini"; items: RankedItem[] }>(
-        "/ai/donations",
-      );
+      const response = await api<{
+        source: "rules" | "gemini";
+        items: RankedItem[];
+        rejected: RejectedItem[];
+      }>("/ai/donations");
       setItems(response.data.items);
+      setRejected(response.data.rejected ?? []);
       setSource(response.data.source);
     } catch (caught) {
       setError(errorMessage(caught));
@@ -37,7 +41,8 @@ export const Recommendations = () => {
         <div>
           <h1 className="text-xl font-semibold">AI picks for you</h1>
           <p className="text-sm text-slate-500">
-            Ranked by distance, urgency and your capacity.
+            Filtered by eligibility first (expiry, storage window, your accepted
+            categories), then scored on distance, capacity, urgency and category.
           </p>
         </div>
         <button className="btn-ghost" onClick={() => void load()}>
@@ -75,7 +80,16 @@ export const Recommendations = () => {
                   <p className="text-sm text-slate-500">{item.reason}</p>
                   {donation ? (
                     <p className="mt-1 text-xs text-slate-500">
-                      {donation.quantityKg} kg - {timeLeft(donation.expiresAt)}
+                      {donation.quantityKg} kg - {timeLeft(donation.expiresAt)} -{" "}
+                      {donation.storageType} storage
+                    </p>
+                  ) : null}
+                  {item.breakdown ? (
+                    <p className="mt-1 text-xs text-slate-400">
+                      distance {item.breakdown.distance} + capacity{" "}
+                      {item.breakdown.capacity} + urgency{" "}
+                      {item.breakdown.urgency} + category{" "}
+                      {item.breakdown.category}
                     </p>
                   ) : null}
                 </div>
@@ -95,6 +109,23 @@ export const Recommendations = () => {
           );
         })}
       </div>
+
+      {rejected.length > 0 ? (
+        <div className="card">
+          <p className="font-medium">Skipped by the eligibility filter</p>
+          <p className="text-sm text-slate-500">
+            These are never ranked: expired, outside the storage estimate, or not
+            in your accepted categories.
+          </p>
+          <ul className="mt-3 space-y-1 text-xs text-slate-500">
+            {rejected.map((item) => (
+              <li key={item.id}>
+                {item.name}: {item.reasons.join(", ")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 };

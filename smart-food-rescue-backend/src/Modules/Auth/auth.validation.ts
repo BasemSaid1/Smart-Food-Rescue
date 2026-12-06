@@ -49,6 +49,13 @@ export const signupSchema = {
       address: z.string().min(3).max(250).optional(),
       organizationName: z.string().min(3).max(120).optional(),
       registrationNumber: z.string().min(3).max(60).optional(),
+      capacityKg: z.coerce.number().min(0).max(100000).optional(),
+      acceptedCategories: z
+        .array(
+          z.enum(["Cooked", "Bakery", "Produce", "Dairy", "Canned", "Other"]),
+        )
+        .max(6)
+        .optional(),
       location: locationSchema.optional(),
     })
     .superRefine((data, ctx) => {

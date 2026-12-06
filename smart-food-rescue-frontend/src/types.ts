@@ -23,6 +23,12 @@ export type FoodCategory =
   | "Canned"
   | "Other";
 
+export type StorageType = "Ambient" | "Chilled" | "Frozen";
+
+export type CategorySource = "Donor" | "Gemini";
+
+export type VerificationStatus = "Pending" | "Approved" | "Rejected";
+
 export interface Point {
   lat: number;
   lng: number;
@@ -39,9 +45,27 @@ export interface User {
   organizationName?: string;
   registrationNumber?: string;
   capacityKg?: number;
+  acceptedCategories?: FoodCategory[];
+  verificationStatus?: VerificationStatus;
+  verificationNote?: string;
+  verifiedAt?: string;
   location?: Point;
   blockedAt?: string;
   createdAt: string;
+}
+
+export interface EligibilityChecks {
+  notExpired: boolean;
+  safeWindow: boolean;
+  categoryAccepted: boolean;
+}
+
+export interface Eligibility {
+  eligible: boolean;
+  reasons: string[];
+  checks: EligibilityChecks;
+  windowHours: number;
+  safeHours: number;
 }
 
 export interface Donation {
@@ -49,10 +73,14 @@ export interface Donation {
   title: string;
   description?: string;
   category: FoodCategory;
+  categorySource?: CategorySource;
+  tags?: string[];
   quantityKg: number;
   meals?: number;
   pickupAddress: string;
   location: Point;
+  preparedAt: string;
+  storageType: StorageType;
   availableFrom: string;
   expiresAt: string;
   images?: string[];
@@ -62,6 +90,7 @@ export interface Donation {
   completedAt?: string;
   createdAt: string;
   distanceKm?: number;
+  eligibility?: Eligibility;
 }
 
 export interface TimelineEntry {
@@ -95,13 +124,29 @@ export interface Notification {
   createdAt: string;
 }
 
+export interface ScoreBreakdown {
+  distance: number;
+  capacity: number;
+  urgency: number;
+  category: number;
+}
+
 export interface RankedItem {
   id: string;
   name: string;
   distanceKm: number;
   score: number;
   reason: string;
+  breakdown?: ScoreBreakdown;
+  eligibility?: EligibilityChecks;
   donation?: Donation | null;
+}
+
+export interface RejectedItem {
+  id: string;
+  name: string;
+  distanceKm: number;
+  reasons: string[];
 }
 
 export interface ApiResponse<T> {
@@ -123,6 +168,7 @@ export interface StatsOverview {
   deliveredRequests: number;
   matchRate: number;
   avgKgPerDonation: number;
+  pendingCharities: number;
 }
 
 export interface MonthlyPoint {
@@ -140,3 +186,12 @@ export const CATEGORIES: FoodCategory[] = [
   "Canned",
   "Other",
 ];
+
+export const STORAGE_TYPES: StorageType[] = ["Ambient", "Chilled", "Frozen"];
+
+// نفس التقديرات التعليمية اللي في الباك إند (مش شهادة سلامة)
+export const SAFE_WINDOW_HOURS: Record<StorageType, number> = {
+  Ambient: 4,
+  Chilled: 24,
+  Frozen: 72,
+};

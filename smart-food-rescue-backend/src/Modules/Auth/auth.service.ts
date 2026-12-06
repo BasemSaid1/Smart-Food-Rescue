@@ -8,7 +8,11 @@ import {
 } from "../../Utils/response/error.response";
 import { compareHash } from "../../Utils/security/hash";
 import { createLoginCredentials } from "../../Utils/security/token";
-import { RoleEnum } from "../../Utils/enums/user.enum";
+import {
+  RoleEnum,
+  VerificationStatusEnum,
+} from "../../Utils/enums/user.enum";
+import { FoodCategoryEnum } from "../../Utils/enums/donation.enum";
 
 class AuthService {
   constructor() {}
@@ -24,6 +28,8 @@ class AuthService {
       address,
       organizationName,
       registrationNumber,
+      capacityKg,
+      acceptedCategories,
       location,
     }: ISignupDTO = req.body;
 
@@ -43,6 +49,15 @@ class AuthService {
           ...(organizationName && { organizationName }),
           ...(registrationNumber && { registrationNumber }),
           ...(location && { location }),
+          // الجمعية بتبدأ بحالة انتظار توثيق الأدمن
+          ...(role === RoleEnum.Charity && {
+            verificationStatus: VerificationStatusEnum.Pending,
+            acceptedCategories:
+              acceptedCategories && acceptedCategories.length > 0
+                ? (acceptedCategories as FoodCategoryEnum[])
+                : Object.values(FoodCategoryEnum),
+            ...(capacityKg !== undefined && { capacityKg }),
+          }),
         },
       ],
       { validateBeforeSave: true },

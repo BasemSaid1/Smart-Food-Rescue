@@ -12,11 +12,20 @@ import {
 import { DonationModel } from "../../DB/Models/donation.model";
 import { RequestModel } from "../../DB/Models/request.model";
 import {
+  CategorySourceEnum,
   DonationStatusEnum,
   FoodCategoryEnum,
   RequestStatusEnum,
+  StorageTypeEnum,
 } from "../../Utils/enums/donation.enum";
+import { RoleEnum } from "../../Utils/enums/user.enum";
 import { distanceInKm } from "../../Utils/geo/distance";
+import { evaluateEligibility } from "../../Utils/ai/eligibility";
+import {
+  hoursBetween,
+  SAFE_WINDOW_HOURS,
+  SAFETY_LIMIT_NOTE,
+} from "../../Utils/constants/safety";
 
 const creatorFields = "firstName lastName organizationName address phone role";
 
@@ -39,10 +48,14 @@ class DonationService {
       title,
       description,
       category,
+      categorySource,
+      tags,
       quantityKg,
       pickupAddress,
       lat,
       lng,
+      preparedAt,
+      storageType,
       availableFrom,
       expiresAt,
     }: ICreateDonationDTO = req.body;
@@ -53,19 +66,39 @@ class DonationService {
       title,
       ...(description && { description }),
       category: category as FoodCategoryEnum,
+      categorySource: (categorySource as CategorySourceEnum | undefined) ??
+        CategorySourceEnum.Donor,
+      ...(tags?.length && { tags }),
       quantityKg,
       pickupAddress,
       location: { lat, lng },
+      geo: { type: "Point", coordinates: [Number(lng), Number(lat)] },
+      preparedAt,
+      storageType: storageType as StorageTypeEnum,
       availableFrom,
       expiresAt,
       ...(files?.length && { images: files.map((file) => file.finalPath) }),
       createdBy: req.user!._id,
     });
 
+    // نقرأ التواريخ من المستند بعد ما Mongoose يحولها Date، لأن القيم
+    // الجاية من req.body بتكون نصوص
+    const windowHours = hoursBetween(donation.preparedAt, donation.expiresAt);
+    const safeHours = SAFE_WINDOW_HOURS[donation.storageType];
+
     return res.status(201).json({
       status: "success",
       message: "Donation Created Successfully",
-      data: { donation },
+      data: {
+        donation,
+        // تقدير تعليمي، مش شهادة سلامة
+        safety: {
+          windowHours,
+          safeHours,
+          withinEstimate: windowHours <= safeHours,
+          note: SAFETY_LIMIT_NOTE,
+        },
+      },
     });
   };
 
@@ -84,10 +117,15 @@ class DonationService {
 
     if (!donation) throw new NotFoundExceptions("Donation Not Found");
 
+    const eligibility =
+      req.user!.role === RoleEnum.Charity
+        ? evaluateEligibility({ donation, charity: req.user! })
+        : null;
+
     return res.status(200).json({
       status: "success",
       message: "Donation Retrieved Successfully",
-      data: { donation },
+      data: { donation, eligibility, safetyNote: SAFETY_LIMIT_NOTE },
     });
   };
 
@@ -102,6 +140,7 @@ class DonationService {
       freezedAt: { $exists: false },
       status: query.status ?? DonationStatusEnum.Available,
       ...(query.category && { category: query.category }),
+      ...(query.storageType && { storageType: query.storageType }),
       ...(query.q && {
         $or: [
           { title: { $regex: query.q, $options: "i" } },
@@ -120,7 +159,12 @@ class DonationService {
     const lat = Number(query.lat);
     const lng = Number(query.lng);
     const radiusKm = Number(query.radiusKm);
-    const hasLocation = Boolean(query.lat && query.lng);
+    // إصلاح: 0 إحداثي صحيح، لازم نتأكد من وجود القيمة مش من كونها truthy
+    const hasLocation =
+      query.lat !== undefined &&
+      query.lng !== undefined &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng);
 
     const donations = await DonationModel.find(filter)
       .populate("createdBy", creatorFields)
@@ -131,11 +175,28 @@ class DonationService {
 
     const total = await DonationModel.countDocuments(filter);
 
+    const withEligibility = (rows: typeof donations) =>
+      req.user!.role === RoleEnum.Charity
+        ? rows.map((donation) => ({
+            ...donation,
+            eligibility: evaluateEligibility({
+              donation,
+              charity: req.user!,
+            }),
+          }))
+        : rows;
+
     if (!hasLocation) {
       return res.status(200).json({
         status: "success",
         message: "Donations Retrieved Successfully",
-        data: { donations, total, page, limit },
+        data: {
+          donations: withEligibility(donations),
+          total,
+          page,
+          limit,
+          safetyNote: SAFETY_LIMIT_NOTE,
+        },
       });
     }
 
@@ -158,10 +219,13 @@ class DonationService {
       status: "success",
       message: "Donations Retrieved Successfully",
       data: {
-        donations: withDistance.slice((page - 1) * limit, page * limit),
+        donations: withEligibility(
+          withDistance.slice((page - 1) * limit, page * limit),
+        ),
         total: withDistance.length,
         page,
         limit,
+        safetyNote: SAFETY_LIMIT_NOTE,
       },
     });
   };
@@ -223,7 +287,11 @@ class DonationService {
       donationId,
       {
         ...rest,
-        ...(lat !== undefined && lng !== undefined && { location: { lat, lng } }),
+        ...(lat !== undefined &&
+          lng !== undefined && {
+            location: { lat, lng },
+            geo: { type: "Point", coordinates: [lng, lat] },
+          }),
         $inc: { __v: 1 },
       },
       { new: true, runValidators: true },

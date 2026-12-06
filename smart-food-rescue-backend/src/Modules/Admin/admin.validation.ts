@@ -8,9 +8,24 @@ export const userIdParamsSchema = {
   }),
 };
 
+export const verifyCharitySchema = {
+  params: z.strictObject({
+    userId: z
+      .string({ error: "User ID must be Required" })
+      .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
+  }),
+  body: z.strictObject({
+    status: z.enum(["Approved", "Rejected"], {
+      error: "status must be Approved or Rejected",
+    }),
+    note: z.string().trim().max(300).optional(),
+  }),
+};
+
 export const listUsersSchema = {
   query: z.object({
     role: z.enum(["Donor", "Charity", "Admin"]).optional(),
+    verificationStatus: z.enum(["Pending", "Approved", "Rejected"]).optional(),
     q: z.string().trim().max(120).optional(),
     blocked: z
       .enum(["true", "false"])

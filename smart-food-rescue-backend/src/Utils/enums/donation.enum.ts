@@ -23,3 +23,16 @@ export enum FoodCategoryEnum {
   Canned = "Canned",
   Other = "Other",
 }
+
+// طريقة تخزين الطعام من لحظة التحضير لحد الاستلام
+export enum StorageTypeEnum {
+  Ambient = "Ambient",
+  Chilled = "Chilled",
+  Frozen = "Frozen",
+}
+
+// مصدر التصنيف: المتبرع اختاره بنفسه أو الذكاء الاصطناعي اقترحه واتأكد منه
+export enum CategorySourceEnum {
+  Donor = "Donor",
+  Gemini = "Gemini",
+}

@@ -30,7 +30,7 @@ export const env = {
   WHITELIST: process.env.WHITELIST as string,
   // ai
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-  GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+  GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.8-flash",
 };
 
 export type Env = typeof env;

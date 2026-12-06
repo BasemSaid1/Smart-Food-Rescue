@@ -11,3 +11,9 @@ export enum UserStatusEnum {
   Active = "Active",
   Blocked = "Blocked",
 }
+// حالة توثيق حساب الجمعية من الأدمن
+export enum VerificationStatusEnum {
+  Pending = "Pending",
+  Approved = "Approved",
+  Rejected = "Rejected",
+}

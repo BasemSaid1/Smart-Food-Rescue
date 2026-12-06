@@ -12,6 +12,13 @@ const router = Router();
 router.use(authentication());
 
 router.post(
+  "/classify",
+  authorization(RoleEnum.Donor, RoleEnum.Admin),
+  validation(validators.classifySchema),
+  aiService.classifyDonation,
+);
+
+router.post(
   "/recommendations",
   authorization(RoleEnum.Donor, RoleEnum.Admin),
   validation(validators.recommendationSchema),

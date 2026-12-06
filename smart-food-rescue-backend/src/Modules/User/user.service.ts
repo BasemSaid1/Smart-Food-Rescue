@@ -60,7 +60,9 @@ class UserService {
 
     const [charities, total] = await Promise.all([
       UserModel.find(filter)
-        .select("firstName lastName organizationName address location capacityKg")
+        .select(
+          "firstName lastName organizationName address location capacityKg acceptedCategories verificationStatus",
+        )
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),

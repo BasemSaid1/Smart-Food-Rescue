@@ -50,9 +50,9 @@ Every module follows the same five files: `index.ts`, `<name>.controller.ts`, `<
 
 | Role | Can do |
 | --- | --- |
-| Donor | create / update / delete own donations, see incoming requests, accept or reject, get AI charity matches |
-| Charity | browse available food (list + map + filters), request a donation, mark picked up / delivered, get AI donation picks |
-| Admin | platform stats, users list, block / unblock, all donations, all requests |
+| Donor | create / update / delete own donations, see incoming requests, accept or reject, get AI charity matches, ask Gemini to read a donation description |
+| Charity | browse available food (list + map + filters), request a donation, mark picked up / delivered, get AI donation picks. Requesting and AI picks need admin approval first |
+| Admin | platform stats, users list, block / unblock, approve or reject charity accounts, all donations, all requests |
 
 Tokens: access + refresh, each role has its own signature in `Config/dev.env`.
 
@@ -90,8 +90,9 @@ npm run dev         # http://localhost:5173
 | admin@sfr.local | Admin |
 | donor1@sfr.local | Donor |
 | donor2@sfr.local | Donor |
-| charity1@sfr.local | Charity |
-| charity2@sfr.local | Charity |
+| charity1@sfr.local | Charity (approved, accepts Cooked / Bakery / Produce / Canned) |
+| charity2@sfr.local | Charity (approved, accepts Bakery / Produce / Dairy / Canned) |
+| charity3@sfr.local | Charity (waiting for admin approval, for the verification demo) |
 
 Password for all seeded accounts: `Passw0rd!23`.
 
@@ -105,14 +106,47 @@ Signup sends a 6 digit OTP. If `EMAIL_USERNAME` / `EMAIL_PASSWORD` are empty in 
 
 To send real mail, fill the Gmail address and an app password in `Config/dev.env`.
 
+## Eligibility and the rules engine
+
+Every donation carries `preparedAt` (when the food was cooked or packed) and
+`storageType` (`Ambient`, `Chilled`, `Frozen`). Every charity carries
+`acceptedCategories`.
+
+Before any ranking, `Utils/ai/eligibility.ts` removes a donation when it:
+
+* has expired, or
+* has a pickup window (`preparedAt` to `expiresAt`) longer than the estimate for
+  its storage type, or
+* is a food category the charity does not accept.
+
+The remaining candidates are scored out of 100: distance 45, capacity 20,
+urgency 15, category fit 20 (`Utils/ai/rules.ts`). The response keeps the removed
+donations in `rejected`, with the reason for each one.
+
+The storage limits (`Utils/constants/safety.ts`: Ambient 4h, Chilled 24h,
+Frozen 72h) are **educational estimates for the project, not a food safety
+certificate**. The donor still sets the expiry time, and the UI says so on every
+screen that shows a limit.
+
 ## AI recommendations
 
-`POST /api/v1/ai/recommendations` (donor, for one donation) and `GET /api/v1/ai/donations` (charity) rank matches and return a score plus a short reason.
+`POST /api/v1/ai/recommendations` (donor, for one donation) and
+`GET /api/v1/ai/donations` (charity) rank matches and return a score plus a
+short reason.
 
-* If `GEMINI_API_KEY` is set, the ranking comes from Gemini and `source` is `"gemini"`.
-* If it is empty or the call fails, the built-in rule engine is used and `source` is `"rules"`.
+* The rules engine always produces the score and the order. Gemini never adds or
+  removes a candidate and never changes the score.
+* When `GEMINI_API_KEY` is set, Gemini gets the real factors (distance,
+  capacity, remaining time, accepted categories, eligibility result) and returns
+  a written reason per candidate plus the donation category and tags. Then
+  `source` is `"gemini"`.
+* When the key is empty or the call fails, the rules reasons are returned and
+  `source` is `"rules"`.
 
-The rule engine scores distance, expiry urgency and capacity. The response also carries `baseline`, the plain distance-based ranking, so the two can be compared.
+`POST /api/v1/ai/classify` (donor) reads a free-text description and returns a
+category and tags for the donor to review before publishing. Without a working
+Gemini key it returns `source: "unavailable"` and the form keeps the donor's own
+category.
 
 ## API
 
@@ -151,12 +185,14 @@ PATCH  /api/v1/notifications/mark-all-as-read
 DELETE /api/v1/notifications/delete/:notificationId
 
 GET    /api/v1/admin/stats
-GET    /api/v1/admin/users
+GET    /api/v1/admin/users                    filters: role, q, blocked, verificationStatus
 PATCH  /api/v1/admin/users/:userId/block
 PATCH  /api/v1/admin/users/:userId/unblock
+PATCH  /api/v1/admin/users/:userId/verification  body: { status: Approved | Rejected, note? }
 GET    /api/v1/admin/donations
 GET    /api/v1/admin/requests
 
+POST   /api/v1/ai/classify                    body: { title?, description }
 POST   /api/v1/ai/recommendations
 GET    /api/v1/ai/donations
 ```
@@ -170,6 +206,28 @@ Pending -> Accepted -> PickedUp -> Delivered
 ```
 
 Accepting one request sets the donation to `Reserved` and rejects the other pending requests on the same donation. Delivering sets the donation to `Completed` and fills `completedAt`. Every step is appended to `request.timeline` with a timestamp and the user who did it.
+
+## Tests and evaluation
+
+```bash
+npm test        # unit tests: rules, request service, Gemini retry, geo lookup
+npm run eval    # 30 labelled donations + 4 scenario cases against a distance baseline
+```
+
+`npm test` needs MongoDB on `127.0.0.1:27017` and uses a separate database
+(`smart_food_rescue_test`), so it never touches the demo data.
+
+`npm run eval` prints the top-1 and top-3 hit rate of the rules engine next to a
+distance-only baseline, the four scenario cases, and the matching time against
+the 2-minute posting target.
+
+## Geospatial lookup
+
+Donations carry a GeoJSON point (`geo`) next to `location`, with a `2dsphere`
+index. `GET /api/v1/ai/donations` finds the nearest candidates with `$geoNear`
+and then ranks them with the rules engine; `distanceInKm` (Haversine) is still
+used for the score and for display. `npm run seed` backfills `geo` for older
+donations.
 
 ## Numbers that are estimates
 

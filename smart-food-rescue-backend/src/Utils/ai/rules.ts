@@ -1,4 +1,13 @@
 import { distanceInKm } from "../geo/distance";
+import { FoodCategoryEnum, StorageTypeEnum } from "../enums/donation.enum";
+import { evaluateEligibility, IEligibilityChecks } from "./eligibility";
+
+export interface IScoreBreakdown {
+  distance: number;
+  capacity: number;
+  urgency: number;
+  category: number;
+}
 
 export interface IRankedItem {
   id: string;
@@ -6,6 +15,20 @@ export interface IRankedItem {
   distanceKm: number;
   score: number;
   reason: string;
+  breakdown: IScoreBreakdown;
+  eligibility: IEligibilityChecks;
+}
+
+export interface IRejectedItem {
+  id: string;
+  name: string;
+  distanceKm: number;
+  reasons: string[];
+}
+
+export interface IRankingResult {
+  ranked: IRankedItem[];
+  rejected: IRejectedItem[];
 }
 
 interface IPoint {
@@ -13,121 +36,255 @@ interface IPoint {
   lng: number;
 }
 
-const round = (value: number): number => Math.round(value);
+export interface IDonationFactors {
+  category: FoodCategoryEnum;
+  quantityKg: number;
+  preparedAt: Date;
+  storageType: StorageTypeEnum;
+  expiresAt: Date;
+  location: IPoint;
+}
 
-// ترتيب الجمعيات لتبرع معين: المسافة + السعة + قرب انتهاء الصلاحية
+export interface ICharityFactors {
+  acceptedCategories?: FoodCategoryEnum[];
+  capacityKg?: number;
+  location?: IPoint;
+}
+
+// أوزان النتيجة النهائية (مجموعها 100)
+export const WEIGHTS = {
+  distance: 45,
+  capacity: 20,
+  urgency: 15,
+  category: 20,
+} as const;
+
+const round = (value: number): number => Math.round(value * 10) / 10;
+
+const urgencyScore = (hoursLeft: number): number => {
+  if (hoursLeft <= 6) return WEIGHTS.urgency;
+  if (hoursLeft <= 24) return 11;
+  if (hoursLeft <= 72) return 6;
+  return 2;
+};
+
+const capacityScore = ({
+  capacityKg,
+  quantityKg,
+}: {
+  capacityKg?: number;
+  quantityKg: number;
+}): number => {
+  if (capacityKg === undefined || capacityKg <= 0) return 10;
+  if (capacityKg >= quantityKg) return WEIGHTS.capacity;
+  return round(WEIGHTS.capacity * (capacityKg / quantityKg));
+};
+
+const categoryScore = ({
+  acceptedCategories,
+  category,
+}: {
+  acceptedCategories?: FoodCategoryEnum[];
+  category: FoodCategoryEnum;
+}): number => {
+  const accepted = acceptedCategories ?? [];
+  if (accepted.length === 0) return 12;
+  return accepted.includes(category) ? WEIGHTS.category : 0;
+};
+
+const distanceScore = (distanceKm: number): number =>
+  round(Math.max(0, WEIGHTS.distance - distanceKm * 2.5));
+
+const hasPoint = (point?: IPoint): point is IPoint =>
+  point !== undefined &&
+  Number.isFinite(point.lat) &&
+  Number.isFinite(point.lng);
+
+// ترتيب الجمعيات لتبرع معين: فلتر الأهلية الأول، بعدين درجة توافق
+// (مسافة + سعة + قرب انتهاء الصلاحية + نوع الطعام).
 export const rankCharities = ({
   donation,
   charities,
+  now = new Date(),
 }: {
-  donation: { location: IPoint; quantityKg: number; expiresAt: Date };
-  charities: Array<{
-    _id: { toString(): string };
-    organizationName?: string;
-    firstName: string;
-    lastName: string;
-    location?: IPoint;
-    capacityKg?: number;
-  }>;
-}): IRankedItem[] => {
-  const hoursLeft =
-    (new Date(donation.expiresAt).getTime() - Date.now()) / (1000 * 60 * 60);
+  donation: IDonationFactors;
+  charities: Array<
+    ICharityFactors & {
+      _id: { toString(): string };
+      organizationName?: string;
+      firstName: string;
+      lastName: string;
+    }
+  >;
+  now?: Date;
+}): IRankingResult => {
+  const hoursLeft = (donation.expiresAt.getTime() - now.getTime()) / 3.6e6;
+  const urgency = urgencyScore(hoursLeft);
 
-  const urgency = hoursLeft <= 6 ? 20 : hoursLeft <= 24 ? 12 : 4;
+  const ranked: IRankedItem[] = [];
+  const rejected: IRejectedItem[] = [];
 
-  const ranked = charities
-    .filter((charity) => charity.location?.lat && charity.location?.lng)
-    .map((charity) => {
-      const distanceKm = distanceInKm({
-        from: donation.location,
-        to: charity.location as IPoint,
+  for (const charity of charities) {
+    const name =
+      charity.organizationName ??
+      `${charity.firstName} ${charity.lastName}`.trim();
+
+    if (!hasPoint(charity.location)) {
+      rejected.push({
+        id: charity._id.toString(),
+        name,
+        distanceKm: 0,
+        reasons: ["charity has no location on its profile"],
       });
+      continue;
+    }
 
-      const distanceScore = Math.max(0, 60 - distanceKm * 4);
-      const capacityScore =
-        (charity.capacityKg ?? 0) >= donation.quantityKg ? 20 : 5;
+    const distanceKm = distanceInKm({
+      from: donation.location,
+      to: charity.location,
+    });
 
-      const score = Math.min(
-        100,
-        round(distanceScore + capacityScore + urgency),
-      );
+    const eligibility = evaluateEligibility({ donation, charity, now });
 
-      const name =
-        charity.organizationName ??
-        `${charity.firstName} ${charity.lastName}`.trim();
-
-      const reason =
-        `${distanceKm} km away` +
-        (capacityScore === 20
-          ? ", capacity covers the donation"
-          : ", capacity may be tight") +
-        (urgency === 20 ? ", expires within 6 hours" : "");
-
-      return {
+    if (!eligibility.eligible) {
+      rejected.push({
         id: charity._id.toString(),
         name,
         distanceKm,
-        score,
-        reason,
-      };
-    })
-    .sort((a, b) => b.score - a.score);
+        reasons: eligibility.reasons,
+      });
+      continue;
+    }
 
-  return ranked;
+    const breakdown: IScoreBreakdown = {
+      distance: distanceScore(distanceKm),
+      capacity: capacityScore({
+        ...(charity.capacityKg !== undefined && { capacityKg: charity.capacityKg }),
+        quantityKg: donation.quantityKg,
+      }),
+      urgency,
+      category: categoryScore({
+        ...(charity.acceptedCategories && {
+          acceptedCategories: charity.acceptedCategories,
+        }),
+        category: donation.category,
+      }),
+    };
+
+    const score = Math.min(
+      100,
+      round(
+        breakdown.distance +
+          breakdown.capacity +
+          breakdown.urgency +
+          breakdown.category,
+      ),
+    );
+
+    const reason =
+      `${distanceKm} km away` +
+      (breakdown.capacity === WEIGHTS.capacity
+        ? ", capacity covers the donation"
+        : ", capacity may be tight") +
+      (breakdown.urgency === WEIGHTS.urgency ? ", expires within 6 hours" : "") +
+      (breakdown.category === WEIGHTS.category ? ", category accepted" : "");
+
+    ranked.push({
+      id: charity._id.toString(),
+      name,
+      distanceKm,
+      score,
+      reason,
+      breakdown,
+      eligibility: eligibility.checks,
+    });
+  }
+
+  ranked.sort((a, b) => b.score - a.score);
+  return { ranked, rejected };
 };
 
-// ترتيب التبرعات المتاحة لجمعية معينة
+// ترتيب التبرعات المتاحة لجمعية معينة بنفس منطق الأهلية والدرجات.
 export const rankDonations = ({
   charity,
   donations,
+  now = new Date(),
 }: {
-  charity: { location?: IPoint; capacityKg?: number };
-  donations: Array<{
-    _id: { toString(): string };
-    title: string;
-    quantityKg: number;
-    location: IPoint;
-    expiresAt: Date;
-  }>;
-}): IRankedItem[] => {
-  if (!charity.location) return [];
+  charity: ICharityFactors;
+  donations: Array<
+    IDonationFactors & { _id: { toString(): string }; title: string }
+  >;
+  now?: Date;
+}): IRankingResult => {
+  const ranked: IRankedItem[] = [];
+  const rejected: IRejectedItem[] = [];
 
-  return donations
-    .map((donation) => {
-      const distanceKm = distanceInKm({
-        from: charity.location as IPoint,
-        to: donation.location,
-      });
+  if (!hasPoint(charity.location)) return { ranked, rejected };
 
-      const hoursLeft =
-        (new Date(donation.expiresAt).getTime() - Date.now()) /
-        (1000 * 60 * 60);
+  for (const donation of donations) {
+    const hoursLeft = (donation.expiresAt.getTime() - now.getTime()) / 3.6e6;
+    const distanceKm = distanceInKm({
+      from: charity.location,
+      to: donation.location,
+    });
 
-      const distanceScore = Math.max(0, 60 - distanceKm * 4);
-      const urgencyScore =
-        hoursLeft <= 6 ? 25 : hoursLeft <= 24 ? 15 : hoursLeft <= 72 ? 8 : 2;
-      const capacityScore =
-        (charity.capacityKg ?? 0) >= donation.quantityKg ? 15 : 4;
+    const eligibility = evaluateEligibility({ donation, charity, now });
 
-      const score = Math.min(
-        100,
-        round(distanceScore + urgencyScore + capacityScore),
-      );
-
-      const reason =
-        `${distanceKm} km away, ` +
-        (hoursLeft <= 6
-          ? "expires within 6 hours"
-          : `${Math.max(1, round(hoursLeft))} hours left`) +
-        (capacityScore === 15 ? ", fits your capacity" : ", check your capacity");
-
-      return {
+    if (!eligibility.eligible) {
+      rejected.push({
         id: donation._id.toString(),
         name: donation.title,
         distanceKm,
-        score,
-        reason,
-      };
-    })
-    .sort((a, b) => b.score - a.score);
+        reasons: eligibility.reasons,
+      });
+      continue;
+    }
+
+    const breakdown: IScoreBreakdown = {
+      distance: distanceScore(distanceKm),
+      capacity: capacityScore({
+        ...(charity.capacityKg !== undefined && { capacityKg: charity.capacityKg }),
+        quantityKg: donation.quantityKg,
+      }),
+      urgency: urgencyScore(hoursLeft),
+      category: categoryScore({
+        ...(charity.acceptedCategories && {
+          acceptedCategories: charity.acceptedCategories,
+        }),
+        category: donation.category,
+      }),
+    };
+
+    const score = Math.min(
+      100,
+      round(
+        breakdown.distance +
+          breakdown.capacity +
+          breakdown.urgency +
+          breakdown.category,
+      ),
+    );
+
+    const reason =
+      `${distanceKm} km away, ` +
+      (hoursLeft <= 6
+        ? "expires within 6 hours"
+        : `${Math.max(1, Math.round(hoursLeft))} hours left`) +
+      (breakdown.capacity === WEIGHTS.capacity
+        ? ", fits your capacity"
+        : ", check your capacity");
+
+    ranked.push({
+      id: donation._id.toString(),
+      name: donation.title,
+      distanceKm,
+      score,
+      reason,
+      breakdown,
+      eligibility: eligibility.checks,
+    });
+  }
+
+  ranked.sort((a, b) => b.score - a.score);
+  return { ranked, rejected };
 };

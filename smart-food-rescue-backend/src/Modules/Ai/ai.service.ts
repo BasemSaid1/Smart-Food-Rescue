@@ -1,73 +1,185 @@
 import { Request, Response } from "express";
-import { IRecommendationDTO } from "./ai.dto";
-import { NotFoundExceptions } from "../../Utils/response/error.response";
+import { IClassifyDTO, IRecommendationDTO } from "./ai.dto";
+import {
+  BadRequestsExceptions,
+  ForbiddenExceptions,
+  NotFoundExceptions,
+} from "../../Utils/response/error.response";
 import { DonationModel } from "../../DB/Models/donation.model";
 import { UserModel } from "../../DB/Models/user.model";
-import { RoleEnum } from "../../Utils/enums/user.enum";
-import { DonationStatusEnum } from "../../Utils/enums/donation.enum";
+import { RoleEnum, VerificationStatusEnum } from "../../Utils/enums/user.enum";
+import {
+  DonationStatusEnum,
+  FoodCategoryEnum,
+} from "../../Utils/enums/donation.enum";
 import { askGemini, isGeminiConfigured } from "../../Utils/ai/gemini";
 import {
   IRankedItem,
+  IRejectedItem,
   rankCharities,
   rankDonations,
 } from "../../Utils/ai/rules";
+import { hoursLeftFromNow, SAFETY_LIMIT_NOTE } from "../../Utils/constants/safety";
+import { findDonationCandidates } from "../../Utils/geo/nearby";
 
-interface IAiItem {
-  id: string;
-  score: number;
-  reason: string;
+const CATEGORY_VALUES = Object.values(FoodCategoryEnum);
+
+interface IClassification {
+  category: FoodCategoryEnum | null;
+  tags: string[];
+  source: "gemini" | "unavailable";
 }
 
+interface IAiReasons {
+  reasons: Map<string, string>;
+  classification: IClassification;
+}
+
+const CATEGORY_LIST = CATEGORY_VALUES.join(" | ");
+
 // بنستخرج JSON من رد الموديل حتى لو رجع داخل code fence
-const parseAiResponse = (raw: string): IAiItem[] => {
+const parseJson = <T>(raw: string): T | null => {
   try {
     const cleaned = raw
       .replace(/```json/gi, "")
       .replace(/```/g, "")
       .trim();
-
-    const data = JSON.parse(cleaned) as { recommendations?: IAiItem[] };
-
-    if (!Array.isArray(data.recommendations)) return [];
-
-    return data.recommendations
-      .filter((item) => typeof item?.id === "string")
-      .map((item) => ({
-        id: item.id,
-        score: Number(item.score) || 0,
-        reason: typeof item.reason === "string" ? item.reason : "",
-      }));
+    return JSON.parse(cleaned) as T;
   } catch {
-    return [];
+    return null;
   }
 };
 
-const mergeWithBaseline = ({
-  aiItems,
-  baseline,
+const normaliseCategory = (value: unknown): FoodCategoryEnum | null => {
+  if (typeof value !== "string") return null;
+  const match = CATEGORY_VALUES.find(
+    (category) => category.toLowerCase() === value.trim().toLowerCase(),
+  );
+  return match ?? null;
+};
+
+const normaliseTags = (value: unknown): string[] => {
+  if (!Array.isArray(value)) return [];
+  const tags = value
+    .filter((tag): tag is string => typeof tag === "string")
+    .map((tag) => tag.trim().toLowerCase().slice(0, 30))
+    .filter((tag) => tag.length > 1);
+
+  return [...new Set(tags)].slice(0, 6);
+};
+
+// الذكاء الاصطناعي بيقرأ الوصف الحر ويرجع التصنيف والوسوم.
+// لو مفيش مفتاح أو حصل خطأ، بيرجع null والتبرع بيفضل بتصنيف المتبرع نفسه.
+const classifyDescription = async ({
+  title,
+  description,
 }: {
-  aiItems: IAiItem[];
-  baseline: IRankedItem[];
-}): IRankedItem[] => {
-  const byId = new Map(baseline.map((item) => [item.id, item]));
-  const merged: IRankedItem[] = [];
-
-  for (const item of aiItems) {
-    const base = byId.get(item.id);
-    if (!base) continue;
-
-    merged.push({
-      ...base,
-      score: Math.max(0, Math.min(100, Math.round(item.score))),
-      reason: item.reason.slice(0, 200) || base.reason,
-    });
+  title?: string;
+  description: string;
+}): Promise<IClassification> => {
+  if (!isGeminiConfigured()) {
+    return { category: null, tags: [], source: "unavailable" };
   }
 
-  return merged.sort((a, b) => b.score - a.score);
+  const prompt = [
+    "You label surplus food donations for a food rescue platform.",
+    `Read the free text and answer with JSON only: {"category":"<one of ${CATEGORY_LIST}>","tags":["max 6 short tags"]}`,
+    "tags describe the food itself (for example rice, chicken, bread, tomatoes), not the donor.",
+    "If the text does not make the category clear, use Other.",
+    `Title: ${title ?? ""}`,
+    `Description: ${description}`,
+  ].join("\n");
+
+  const raw = await askGemini(prompt);
+  if (!raw) return { category: null, tags: [], source: "unavailable" };
+
+  const parsed = parseJson<{ category?: unknown; tags?: unknown }>(raw);
+  if (!parsed) return { category: null, tags: [], source: "unavailable" };
+
+  return {
+    category: normaliseCategory(parsed.category),
+    tags: normaliseTags(parsed.tags),
+    source: "gemini",
+  };
 };
+
+const parseReasons = (raw: string | null): Map<string, string> => {
+  const reasons = new Map<string, string>();
+  if (!raw) return reasons;
+
+  const parsed = parseJson<{
+    category?: unknown;
+    tags?: unknown;
+    reasons?: Array<{ id?: unknown; reason?: unknown }>;
+  }>(raw);
+
+  if (!parsed || !Array.isArray(parsed.reasons)) return reasons;
+
+  for (const item of parsed.reasons) {
+    if (typeof item?.id !== "string") continue;
+    if (typeof item.reason !== "string") continue;
+    reasons.set(item.id, item.reason.slice(0, 220));
+  }
+
+  return reasons;
+};
+
+// القواعد بتحكم: الترتيب والدرجة من rules.ts، والذكاء الاصطناعي بيضيف
+// سبب مكتوب + تصنيف التبرع. مابيشيلش ولا بيضيف مرشح.
+const applyAiReasons = ({
+  ranked,
+  reasons,
+}: {
+  ranked: IRankedItem[];
+  reasons: Map<string, string>;
+}): IRankedItem[] =>
+  ranked.map((item) => {
+    const written = reasons.get(item.id);
+    return written ? { ...item, reason: written } : item;
+  });
 
 class AiService {
   constructor() {}
+
+  // المتبرع: تصنيف وصف التبرع قبل النشر
+  classifyDonation = async (
+    req: Request,
+    res: Response,
+  ): Promise<Response> => {
+    const { title, description }: IClassifyDTO = req.body;
+
+    if (!isGeminiConfigured()) {
+      return res.status(200).json({
+        status: "success",
+        message: "Gemini is not configured, keep your own category",
+        data: {
+          source: "unavailable",
+          category: null,
+          tags: [],
+          note: SAFETY_LIMIT_NOTE,
+        },
+      });
+    }
+
+    const result = await classifyDescription({
+      ...(title !== undefined && { title }),
+      description,
+    });
+
+    return res.status(200).json({
+      status: "success",
+      message:
+        result.source === "gemini"
+          ? "Description Classified Successfully"
+          : "Gemini did not answer, keep your own category",
+      data: {
+        source: result.source,
+        category: result.category,
+        tags: result.tags,
+        note: SAFETY_LIMIT_NOTE,
+      },
+    });
+  };
 
   // المتبرع: ترشيح جمعيات لتبرع معين
   recommendCharities = async (
@@ -86,50 +198,98 @@ class AiService {
     const charities = await UserModel.find({
       role: RoleEnum.Charity,
       blockedAt: { $exists: false },
+      verificationStatus: VerificationStatusEnum.Approved,
     })
-      .select("firstName lastName organizationName location capacityKg address")
+      .select(
+        "firstName lastName organizationName location capacityKg acceptedCategories address",
+      )
       .lean();
 
-    const baseline = rankCharities({ donation, charities });
+    const { ranked: baseline, rejected } = rankCharities({
+      donation,
+      charities,
+    });
 
     let source: "rules" | "gemini" = "rules";
     let items = baseline;
+    let classification: IClassification = {
+      category: null,
+      tags: [],
+      source: "unavailable",
+    };
 
     if (isGeminiConfigured() && baseline.length > 0) {
+      const hoursLeft = hoursLeftFromNow(donation.expiresAt);
+
       const prompt = [
-        "You are helping a food donation platform match a donor with charities.",
-        "Rank the best charities for this donation. Use only the ids given.",
-        "Prefer short distance, enough capacity, and urgent expiry.",
-        'Answer with JSON only: {"recommendations":[{"id":"<id>","score":0-100,"reason":"max 15 words"}]}',
+        "You help a food donation platform explain matches. The rule engine already ranked the candidates; do not change the ranking and do not drop anyone.",
+        `Answer with JSON only: {"category":"<one of ${CATEGORY_LIST}>","tags":["max 6 tags"],"reasons":[{"id":"<candidate id>","reason":"max 15 words"}]}`,
+        "category and tags come from the donation description.",
+        "Every reason must use the real factors given: distance, capacity, remaining time, accepted categories, eligibility.",
         `Donation: ${JSON.stringify({
           title: donation.title,
-          quantityKg: donation.quantityKg,
+          description: donation.description ?? "",
           category: donation.category,
+          quantityKg: donation.quantityKg,
+          storageType: donation.storageType,
+          preparedAt: donation.preparedAt,
           expiresAt: donation.expiresAt,
-          location: donation.location,
+          hoursLeft,
+          tags: donation.tags ?? [],
         })}`,
-        `Charities: ${JSON.stringify(
+        `Candidates: ${JSON.stringify(
           baseline.map((item) => ({
             id: item.id,
             name: item.name,
             distanceKm: item.distanceKm,
+            capacityKg:
+              charities.find(
+                (charity) => charity._id.toString() === item.id,
+              )?.capacityKg ?? null,
+            acceptedCategories:
+              charities.find(
+                (charity) => charity._id.toString() === item.id,
+              )?.acceptedCategories ?? [],
+            quantityKg: donation.quantityKg,
+            hoursLeft,
+            eligible: item.eligibility,
+            rulesScore: item.score,
+            rulesBreakdown: item.breakdown,
           })),
         )}`,
       ].join("\n");
 
       const raw = await askGemini(prompt);
-      const parsed = raw ? parseAiResponse(raw) : [];
+      const reasons = parseReasons(raw);
+      const parsed = raw
+        ? parseJson<{ category?: unknown; tags?: unknown }>(raw)
+        : null;
 
-      if (parsed.length > 0) {
+      if (parsed) {
+        classification = {
+          category: normaliseCategory(parsed.category),
+          tags: normaliseTags(parsed.tags),
+          source: "gemini",
+        };
+      }
+
+      if (reasons.size > 0) {
         source = "gemini";
-        items = mergeWithBaseline({ aiItems: parsed, baseline });
+        items = applyAiReasons({ ranked: baseline, reasons });
       }
     }
 
     return res.status(200).json({
       status: "success",
       message: "Recommendations Retrieved Successfully",
-      data: { source, items, baseline },
+      data: {
+        source,
+        items,
+        baseline,
+        rejected,
+        donationCategory: classification,
+        safetyNote: SAFETY_LIMIT_NOTE,
+      },
     });
   };
 
@@ -138,17 +298,19 @@ class AiService {
     req: Request,
     res: Response,
   ): Promise<Response> => {
-    const donations = await DonationModel.find({
-      status: DonationStatusEnum.Available,
-      freezedAt: { $exists: false },
-      expiresAt: { $gt: new Date() },
-    })
-      .populate("createdBy", "firstName lastName organizationName address")
-      .sort({ expiresAt: 1 })
-      .limit(50)
-      .lean();
+    if (req.user!.verificationStatus !== VerificationStatusEnum.Approved) {
+      throw new ForbiddenExceptions(
+        "Your charity account is waiting for admin approval",
+      );
+    }
 
-    const baseline = rankDonations({
+    // أقرب 50 تبرع بفهرس 2dsphere و $geoNear، بعدين القواعد بترتبهم
+    const donations = await findDonationCandidates({
+      near: req.user!.location ?? undefined,
+      limit: 50,
+    });
+
+    const { ranked: baseline, rejected } = rankDonations({
       charity: req.user!,
       donations,
     });
@@ -158,30 +320,43 @@ class AiService {
 
     if (isGeminiConfigured() && baseline.length > 0) {
       const prompt = [
-        "You are helping a charity pick the best available food donations.",
-        "Rank them for this charity. Use only the ids given.",
-        "Prefer short distance, urgent expiry, and quantities that fit capacity.",
-        'Answer with JSON only: {"recommendations":[{"id":"<id>","score":0-100,"reason":"max 15 words"}]}',
+        "You help a charity choose food donations. The rule engine already ranked them; do not change the ranking and do not drop anyone.",
+        `Answer with JSON only: {"reasons":[{"id":"<donation id>","reason":"max 15 words"}]}`,
+        "Every reason must use the real factors given: distance, quantity, remaining time, storage type, accepted categories, eligibility.",
         `Charity: ${JSON.stringify({
           name: req.user!.organizationName ?? req.user!.firstName,
-          capacityKg: req.user!.capacityKg,
-          location: req.user!.location,
+          capacityKg: req.user!.capacityKg ?? null,
+          acceptedCategories: req.user!.acceptedCategories ?? [],
+          location: req.user!.location ?? null,
         })}`,
         `Donations: ${JSON.stringify(
-          baseline.map((item) => ({
-            id: item.id,
-            name: item.name,
-            distanceKm: item.distanceKm,
-          })),
+          baseline.map((item) => {
+            const donation = donations.find(
+              (candidate) => candidate._id.toString() === item.id,
+            );
+            return {
+              id: item.id,
+              name: item.name,
+              category: donation?.category ?? null,
+              quantityKg: donation?.quantityKg ?? null,
+              storageType: donation?.storageType ?? null,
+              preparedAt: donation?.preparedAt ?? null,
+              expiresAt: donation?.expiresAt ?? null,
+              distanceKm: item.distanceKm,
+              eligible: item.eligibility,
+              rulesScore: item.score,
+              rulesBreakdown: item.breakdown,
+            };
+          }),
         )}`,
       ].join("\n");
 
       const raw = await askGemini(prompt);
-      const parsed = raw ? parseAiResponse(raw) : [];
+      const reasons = parseReasons(raw);
 
-      if (parsed.length > 0) {
+      if (reasons.size > 0) {
         source = "gemini";
-        items = mergeWithBaseline({ aiItems: parsed, baseline });
+        items = applyAiReasons({ ranked: baseline, reasons });
       }
     }
 
@@ -195,7 +370,13 @@ class AiService {
     return res.status(200).json({
       status: "success",
       message: "Recommendations Retrieved Successfully",
-      data: { source, items: enriched, baseline },
+      data: {
+        source,
+        items: enriched,
+        baseline,
+        rejected,
+        safetyNote: SAFETY_LIMIT_NOTE,
+      },
     });
   };
 }

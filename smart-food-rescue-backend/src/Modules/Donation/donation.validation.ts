@@ -9,6 +9,12 @@ const categorySchema = z.enum([
   "Other",
 ]);
 
+const storageTypeSchema = z.enum(["Ambient", "Chilled", "Frozen"]);
+
+const tagsSchema = z
+  .array(z.string().trim().min(2).max(30))
+  .max(6, { error: "At most 6 tags" });
+
 const donationBodySchema = z.strictObject({
   title: z
     .string({ error: "Title must be Required" })
@@ -16,6 +22,8 @@ const donationBodySchema = z.strictObject({
     .max(120, { error: "Title must be at most 120 characters" }),
   description: z.string().max(1000).optional(),
   category: categorySchema,
+  categorySource: z.enum(["Donor", "Gemini"]).optional(),
+  tags: tagsSchema.optional(),
   quantityKg: z.coerce
     .number({ error: "Quantity must be a number" })
     .min(0.1, { error: "Quantity must be at least 0.1 kg" })
@@ -29,17 +37,35 @@ const donationBodySchema = z.strictObject({
     .number({ error: "Longitude must be a number" })
     .min(-180)
     .max(180),
+  preparedAt: z.coerce.date({ error: "Invalid preparedAt date" }),
+  storageType: storageTypeSchema,
   availableFrom: z.coerce.date({ error: "Invalid availableFrom date" }),
   expiresAt: z.coerce.date({ error: "Invalid expiresAt date" }),
 });
 
 export const createDonationSchema = {
   body: donationBodySchema.superRefine((data, ctx) => {
+    if (data.preparedAt.getTime() > Date.now()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["preparedAt"],
+        message: "preparedAt cannot be in the future",
+      });
+    }
+
     if (data.expiresAt.getTime() <= data.availableFrom.getTime()) {
       ctx.addIssue({
         code: "custom",
         path: ["expiresAt"],
         message: "expiresAt must be after availableFrom",
+      });
+    }
+
+    if (data.availableFrom.getTime() < data.preparedAt.getTime()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["availableFrom"],
+        message: "availableFrom cannot be before preparedAt",
       });
     }
   }),
@@ -56,10 +82,14 @@ export const updateDonationSchema = {
       title: z.string().min(3).max(120).optional(),
       description: z.string().max(1000).optional(),
       category: categorySchema.optional(),
+      categorySource: z.enum(["Donor", "Gemini"]).optional(),
+      tags: tagsSchema.optional(),
       quantityKg: z.coerce.number().min(0.1).max(10000).optional(),
       pickupAddress: z.string().min(3).max(250).optional(),
       lat: z.coerce.number().min(-90).max(90).optional(),
       lng: z.coerce.number().min(-180).max(180).optional(),
+      preparedAt: z.coerce.date().optional(),
+      storageType: storageTypeSchema.optional(),
       availableFrom: z.coerce.date().optional(),
       expiresAt: z.coerce.date().optional(),
     })
@@ -80,6 +110,7 @@ export const listDonationsSchema = {
   query: z.object({
     q: z.string().trim().max(120).optional(),
     category: categorySchema.optional(),
+    storageType: storageTypeSchema.optional(),
     status: z
       .enum(["Available", "Reserved", "Completed", "Expired", "Cancelled"])
       .optional(),

@@ -31,6 +31,12 @@ router.patch(
   adminService.unblockUser,
 );
 
+router.patch(
+  "/users/:userId/verification",
+  validation(validators.verifyCharitySchema),
+  adminService.verifyCharity,
+);
+
 router.get(
   "/donations",
   validation(validators.listAdminDonationsSchema),

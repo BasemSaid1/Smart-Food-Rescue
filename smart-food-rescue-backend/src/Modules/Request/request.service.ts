@@ -15,7 +15,10 @@ import {
   DonationStatusEnum,
   RequestStatusEnum,
 } from "../../Utils/enums/donation.enum";
-import { RoleEnum } from "../../Utils/enums/user.enum";
+import {
+  RoleEnum,
+  VerificationStatusEnum,
+} from "../../Utils/enums/user.enum";
 import { notificationEvents } from "../../Utils/events/notification.events";
 import { Types } from "mongoose";
 
@@ -45,6 +48,12 @@ class RequestService {
   createRequest = async (req: Request, res: Response): Promise<Response> => {
     const { donationId, note }: ICreateRequestDTO = req.body;
 
+    // الجمعية لازم تكون موثقة من الأدمن قبل أي طلب
+    if (req.user!.verificationStatus !== VerificationStatusEnum.Approved)
+      throw new ForbiddenExceptions(
+        "Your charity account is waiting for admin approval",
+      );
+
     const donation = await DonationModel.findOne({
       _id: donationId,
       freezedAt: { $exists: false },
@@ -60,6 +69,12 @@ class RequestService {
 
     if (donation.expiresAt.getTime() < Date.now())
       throw new BadRequestsExceptions("This donation has expired");
+
+    // إصلاح: التبرع اللي لسه ماتاحش للاستلام مايتطلبش
+    if (donation.availableFrom.getTime() > Date.now())
+      throw new BadRequestsExceptions(
+        "This donation is not available for pickup yet",
+      );
 
     const existing = await RequestModel.findOne({
       donationId,
@@ -208,16 +223,32 @@ class RequestService {
     if (request.status !== RequestStatusEnum.Pending)
       throw new BadRequestsExceptions("Request is not pending");
 
-    const donation = await DonationModel.findById(request.donationId);
-    if (!donation) throw new NotFoundExceptions("Donation Not Found");
-
-    if (donation.status !== DonationStatusEnum.Available)
-      throw new BadRequestsExceptions("Donation is no longer available");
-
     const now = new Date();
 
-    const updated = await RequestModel.findByIdAndUpdate(
-      requestId,
+    // حجز التبرع بشكل ذري: أول طلب بس هو اللي بياخده.
+    // مافيش transactions على مونجو محلي standalone، فالشرط بيتحط في نفس
+    // أمر التحديث عشان اتنين مايحجزوش نفس التبرع في نفس اللحظة.
+    const claimed = await DonationModel.findOneAndUpdate(
+      {
+        _id: request.donationId,
+        status: DonationStatusEnum.Available,
+        freezedAt: { $exists: false },
+        expiresAt: { $gt: now },
+      },
+      {
+        $set: {
+          status: DonationStatusEnum.Reserved,
+          acceptedBy: request.charityId,
+        },
+      },
+      { new: true },
+    );
+
+    if (!claimed)
+      throw new BadRequestsExceptions("Donation is no longer available");
+
+    const updated = await RequestModel.findOneAndUpdate(
+      { _id: requestId, status: RequestStatusEnum.Pending },
       {
         status: RequestStatusEnum.Accepted,
         $push: {
@@ -231,20 +262,27 @@ class RequestService {
       { new: true },
     );
 
-    await DonationModel.updateOne(
-      { _id: donation._id },
-      {
-        $set: {
+    // لو الطلب اتغير في نفس اللحظة، بنرجع التبرع متاح تاني
+    if (!updated) {
+      await DonationModel.updateOne(
+        {
+          _id: request.donationId,
           status: DonationStatusEnum.Reserved,
           acceptedBy: request.charityId,
         },
-      },
-    );
+        {
+          $set: { status: DonationStatusEnum.Available },
+          $unset: { acceptedBy: true },
+        },
+      );
+
+      throw new BadRequestsExceptions("Request is not pending anymore");
+    }
 
     // باقي الطلبات على نفس التبرع بتترفض
     await RequestModel.updateMany(
       {
-        donationId: donation._id,
+        donationId: request.donationId,
         _id: { $ne: request._id },
         status: RequestStatusEnum.Pending,
       },
@@ -266,9 +304,9 @@ class RequestService {
     notificationEvents.emit("requestAccepted", {
       to: request.charityId,
       sender: req.user!,
-      donationId: donation._id,
+      donationId: claimed._id,
       requestId: request._id,
-      title: donation.title,
+      title: claimed.title,
     });
 
     return res.status(200).json({

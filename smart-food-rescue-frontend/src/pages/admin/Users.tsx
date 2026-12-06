@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../../lib/api";
-import type { User } from "../../types";
+import type { User, VerificationStatus } from "../../types";
 import { ErrorBox, Spinner } from "../../components/Spinner";
 import { formatDate, personName } from "../../lib/format";
+
+const verificationColors: Record<VerificationStatus, string> = {
+  Pending: "bg-amber-100 text-amber-700",
+  Approved: "bg-emerald-100 text-emerald-700",
+  Rejected: "bg-red-100 text-red-700",
+};
 
 export const AdminUsers = () => {
   const [users, setUsers] = useState<User[]>([]);
   const [role, setRole] = useState("");
+  const [verification, setVerification] = useState("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -17,6 +24,7 @@ export const AdminUsers = () => {
     try {
       const params = new URLSearchParams({ limit: "50" });
       if (role) params.set("role", role);
+      if (verification) params.set("verificationStatus", verification);
       if (query) params.set("q", query);
       const response = await api<{ users: User[] }>(
         `/admin/users?${params.toString()}`,
@@ -27,7 +35,7 @@ export const AdminUsers = () => {
     } finally {
       setLoading(false);
     }
-  }, [role, query]);
+  }, [role, verification, query]);
 
   useEffect(() => {
     void load();
@@ -45,12 +53,30 @@ export const AdminUsers = () => {
     }
   };
 
+  // توثيق أو رفض حساب جمعية
+  const updateVerification = async (
+    user: User,
+    status: "Approved" | "Rejected",
+  ) => {
+    setError("");
+    try {
+      await api(`/admin/users/${user._id}/verification`, {
+        method: "PATCH",
+        body: { status },
+      });
+      await load();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-semibold">Users</h1>
         <p className="text-sm text-slate-500">
-          Donors, charities and admins on the platform.
+          Donors, charities and admins on the platform. Charities need approval
+          before they can request food.
         </p>
       </div>
 
@@ -77,6 +103,19 @@ export const AdminUsers = () => {
             <option value="Admin">Admin</option>
           </select>
         </div>
+        <div>
+          <label className="label">Charity verification</label>
+          <select
+            className="input"
+            value={verification}
+            onChange={(event) => setVerification(event.target.value)}
+          >
+            <option value="">All</option>
+            <option value="Pending">Pending</option>
+            <option value="Approved">Approved</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+        </div>
       </div>
 
       {error ? <ErrorBox message={error} /> : null}
@@ -89,6 +128,7 @@ export const AdminUsers = () => {
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Role</th>
               <th className="px-4 py-3">Joined</th>
+              <th className="px-4 py-3">Verification</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3" />
             </tr>
@@ -103,6 +143,28 @@ export const AdminUsers = () => {
                 <td className="px-4 py-3">{user.role}</td>
                 <td className="px-4 py-3">{formatDate(user.createdAt)}</td>
                 <td className="px-4 py-3">
+                  {user.role === "Charity" ? (
+                    <div className="space-y-1">
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 text-xs ${
+                          verificationColors[
+                            user.verificationStatus ?? "Pending"
+                          ]
+                        }`}
+                      >
+                        {user.verificationStatus ?? "Pending"}
+                      </span>
+                      {user.acceptedCategories?.length ? (
+                        <p className="text-xs text-slate-500">
+                          {user.acceptedCategories.join(", ")}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-slate-400">-</span>
+                  )}
+                </td>
+                <td className="px-4 py-3">
                   {user.blockedAt ? (
                     <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
                       Blocked
@@ -114,14 +176,40 @@ export const AdminUsers = () => {
                   )}
                 </td>
                 <td className="px-4 py-3 text-right">
-                  {user.role === "Admin" ? null : (
-                    <button
-                      className="text-xs text-brand-700 hover:underline"
-                      onClick={() => void toggle(user)}
-                    >
-                      {user.blockedAt ? "Unblock" : "Block"}
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center justify-end gap-3">
+                    {user.role === "Charity" ? (
+                      <>
+                        {user.verificationStatus !== "Approved" ? (
+                          <button
+                            className="text-xs text-emerald-700 hover:underline"
+                            onClick={() =>
+                              void updateVerification(user, "Approved")
+                            }
+                          >
+                            Approve
+                          </button>
+                        ) : null}
+                        {user.verificationStatus !== "Rejected" ? (
+                          <button
+                            className="text-xs text-red-700 hover:underline"
+                            onClick={() =>
+                              void updateVerification(user, "Rejected")
+                            }
+                          >
+                            Reject
+                          </button>
+                        ) : null}
+                      </>
+                    ) : null}
+                    {user.role === "Admin" ? null : (
+                      <button
+                        className="text-xs text-brand-700 hover:underline"
+                        onClick={() => void toggle(user)}
+                      >
+                        {user.blockedAt ? "Unblock" : "Block"}
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

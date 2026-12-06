@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api, errorMessage } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import type { Donation } from "../../types";
-import { CATEGORIES } from "../../types";
+import { CATEGORIES, STORAGE_TYPES } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { timeLeft } from "../../lib/format";
 
@@ -15,6 +15,7 @@ export const CharityBrowse = () => {
   const [filters, setFilters] = useState({
     q: "",
     category: "",
+    storageType: "",
     radiusKm: 20,
     useLocation: Boolean(user?.location),
   });
@@ -26,6 +27,7 @@ export const CharityBrowse = () => {
       const params = new URLSearchParams({ limit: "50" });
       if (filters.q) params.set("q", filters.q);
       if (filters.category) params.set("category", filters.category);
+      if (filters.storageType) params.set("storageType", filters.storageType);
       if (filters.useLocation && user?.location) {
         params.set("lat", String(user.location.lat));
         params.set("lng", String(user.location.lng));
@@ -62,7 +64,7 @@ export const CharityBrowse = () => {
         </Link>
       </div>
 
-      <div className="card grid gap-3 sm:grid-cols-4">
+      <div className="card grid gap-3 sm:grid-cols-5">
         <div>
           <label className="label">Search</label>
           <input
@@ -90,6 +92,26 @@ export const CharityBrowse = () => {
             {CATEGORIES.map((category) => (
               <option key={category} value={category}>
                 {category}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label">Storage</label>
+          <select
+            className="input"
+            value={filters.storageType}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                storageType: event.target.value,
+              }))
+            }
+          >
+            <option value="">All</option>
+            {STORAGE_TYPES.map((storage) => (
+              <option key={storage} value={storage}>
+                {storage}
               </option>
             ))}
           </select>
@@ -157,7 +179,13 @@ export const CharityBrowse = () => {
               {typeof donation.distanceKm === "number"
                 ? ` - ${donation.distanceKm} km away`
                 : ""}
+              {` - ${donation.storageType} storage`}
             </p>
+            {donation.eligibility && !donation.eligibility.eligible ? (
+              <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
+                Not matchable: {donation.eligibility.reasons.join(", ")}
+              </p>
+            ) : null}
           </Link>
         ))}
       </div>

@@ -1,10 +1,10 @@
 import { Request, Response } from "express";
-import { IUserIdParamsDTO } from "./admin.dto";
+import { IUserIdParamsDTO, IVerifyCharityDTO } from "./admin.dto";
 import { NotFoundExceptions } from "../../Utils/response/error.response";
 import { UserModel } from "../../DB/Models/user.model";
 import { DonationModel } from "../../DB/Models/donation.model";
 import { RequestModel } from "../../DB/Models/request.model";
-import { RoleEnum } from "../../Utils/enums/user.enum";
+import { RoleEnum, VerificationStatusEnum } from "../../Utils/enums/user.enum";
 import {
   DonationStatusEnum,
   RequestStatusEnum,
@@ -34,6 +34,7 @@ class AdminService {
       pendingRequests,
       deliveredRequests,
       monthlyAgg,
+      pendingCharities,
     ] = await Promise.all([
       DonationModel.countDocuments({ freezedAt: { $exists: false } }),
       DonationModel.countDocuments({
@@ -73,6 +74,10 @@ class AdminService {
         },
         { $sort: { "_id.year": 1, "_id.month": 1 } },
       ]),
+      UserModel.countDocuments({
+        role: RoleEnum.Charity,
+        verificationStatus: VerificationStatusEnum.Pending,
+      }),
     ]);
 
     const kgRescued = Math.round((kgAgg[0]?.total ?? 0) * 10) / 10;
@@ -99,7 +104,10 @@ class AdminService {
           totalRequests,
           pendingRequests,
           deliveredRequests,
-          matchRate: percentage(deliveredRequests, totalDonations),
+          // إصلاح: نسبة المطابقة = الطلبات اللي اتسلمت من إجمالي الطلبات،
+          // مش من إجمالي التبرعات
+          matchRate: percentage(deliveredRequests, totalRequests),
+          pendingCharities,
           avgKgPerDonation:
             completedDonations === 0
               ? 0
@@ -124,6 +132,9 @@ class AdminService {
           { email: { $regex: query.q, $options: "i" } },
           { organizationName: { $regex: query.q, $options: "i" } },
         ],
+      }),
+      ...(query.verificationStatus && {
+        verificationStatus: query.verificationStatus,
       }),
       ...(query.blocked === "true" && { blockedAt: { $exists: true } }),
       ...(query.blocked === "false" && { blockedAt: { $exists: false } }),
@@ -178,6 +189,38 @@ class AdminService {
     return res.status(200).json({
       status: "success",
       message: "User Unblocked Successfully",
+      data: { user },
+    });
+  };
+
+  // توثيق أو رفض حساب جمعية
+  verifyCharity = async (req: Request, res: Response): Promise<Response> => {
+    const { userId }: IUserIdParamsDTO = req.params as { userId: string };
+    const { status, note }: IVerifyCharityDTO = req.body;
+
+    const user = await UserModel.findOneAndUpdate(
+      { _id: userId, role: RoleEnum.Charity },
+      {
+        $set: {
+          verificationStatus: status as VerificationStatusEnum,
+          verifiedAt: new Date(),
+          verifiedBy: req.user!._id,
+          ...(note !== undefined
+            ? { verificationNote: note }
+            : { verificationNote: "" }),
+        },
+      },
+      { new: true },
+    ).select("-password -confirmEmailOTP -resetPasswordOTP -__v");
+
+    if (!user) throw new NotFoundExceptions("Charity Not Found");
+
+    return res.status(200).json({
+      status: "success",
+      message:
+        status === VerificationStatusEnum.Approved
+          ? "Charity Approved Successfully"
+          : "Charity Rejected Successfully",
       data: { user },
     });
   };

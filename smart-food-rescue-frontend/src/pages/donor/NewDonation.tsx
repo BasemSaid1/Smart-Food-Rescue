@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../../lib/api";
-import { CATEGORIES } from "../../types";
+import { CATEGORIES, SAFE_WINDOW_HOURS, STORAGE_TYPES } from "../../types";
+import type { FoodCategory, StorageType } from "../../types";
 import { MapPicker } from "../../components/MapPicker";
 import { ErrorBox } from "../../components/Spinner";
 
@@ -17,35 +18,117 @@ export const NewDonation = () => {
   const [form, setForm] = useState({
     title: "",
     description: "",
-    category: "Cooked",
+    category: "Cooked" as FoodCategory,
+    tags: "",
     quantityKg: 5,
     pickupAddress: "",
     lat: 30.0444,
     lng: 31.2357,
+    preparedAt: localInput(new Date(Date.now() - 60 * 60 * 1000)),
+    storageType: "Chilled" as StorageType,
     availableFrom: localInput(new Date()),
     expiresAt: localInput(new Date(Date.now() + 12 * 60 * 60 * 1000)),
   });
+  const [suggestedCategory, setSuggestedCategory] =
+    useState<FoodCategory | null>(null);
+  const [aiNote, setAiNote] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const update = (key: keyof typeof form, value: string | number) =>
     setForm((current) => ({ ...current, [key]: value }));
 
+  const safeHours = SAFE_WINDOW_HOURS[form.storageType];
+
+  const windowHours = useMemo(() => {
+    const prepared = new Date(form.preparedAt).getTime();
+    const expires = new Date(form.expiresAt).getTime();
+    if (!Number.isFinite(prepared) || !Number.isFinite(expires)) return 0;
+    return Math.round(((expires - prepared) / 3_600_000) * 10) / 10;
+  }, [form.preparedAt, form.expiresAt]);
+
+  const withinEstimate = windowHours > 0 && windowHours <= safeHours;
+
+  const useSafeWindow = () => {
+    const prepared = new Date(form.preparedAt).getTime();
+    update("expiresAt", localInput(new Date(prepared + safeHours * 3_600_000)));
+  };
+
+  // الذكاء الاصطناعي يقرأ الوصف ويرجع التصنيف والوسوم، والمتبرع يراجع
+  const analyse = async () => {
+    setError("");
+    setAiNote("");
+    if (form.description.trim().length < 10) {
+      setError("Write at least 10 characters in the description first.");
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const response = await api<{
+        source: "gemini" | "unavailable";
+        category: FoodCategory | null;
+        tags: string[];
+        note: string;
+      }>("/ai/classify", {
+        method: "POST",
+        body: {
+          ...(form.title && { title: form.title }),
+          description: form.description,
+        },
+      });
+
+      if (response.data.source === "gemini" && response.data.category) {
+        setForm((current) => ({
+          ...current,
+          category: response.data.category as FoodCategory,
+          tags: response.data.tags.join(", "),
+        }));
+        setSuggestedCategory(response.data.category);
+        setAiNote(
+          "Gemini suggested this category and tags from your description. Change anything that looks wrong.",
+        );
+      } else {
+        setSuggestedCategory(null);
+        setAiNote(
+          "Gemini is not available right now, so your own category and tags are used.",
+        );
+      }
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
     setLoading(true);
     try {
+      const tags = form.tags
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter((tag) => tag.length >= 2)
+        .slice(0, 6);
+
       const response = await api<{ donation: { _id: string } }>("/donations", {
         method: "POST",
         body: {
           title: form.title,
           ...(form.description && { description: form.description }),
           category: form.category,
+          categorySource:
+            suggestedCategory && suggestedCategory === form.category
+              ? "Gemini"
+              : "Donor",
+          ...(tags.length > 0 && { tags }),
           quantityKg: Number(form.quantityKg),
           pickupAddress: form.pickupAddress,
           lat: Number(form.lat),
           lng: Number(form.lng),
+          preparedAt: new Date(form.preparedAt).toISOString(),
+          storageType: form.storageType,
           availableFrom: new Date(form.availableFrom).toISOString(),
           expiresAt: new Date(form.expiresAt).toISOString(),
         },
@@ -89,7 +172,26 @@ export const NewDonation = () => {
               rows={3}
               value={form.description}
               onChange={(event) => update("description", event.target.value)}
+              placeholder="Cooked rice and grilled chicken from tonight's buffet, kept in the fridge"
             />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => void analyse()}
+                disabled={aiLoading}
+              >
+                {aiLoading ? "Reading description..." : "Read description with AI"}
+              </button>
+              {suggestedCategory ? (
+                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                  Gemini: {suggestedCategory}
+                </span>
+              ) : null}
+            </div>
+            {aiNote ? (
+              <p className="mt-1 text-xs text-slate-500">{aiNote}</p>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -98,7 +200,10 @@ export const NewDonation = () => {
               <select
                 className="input"
                 value={form.category}
-                onChange={(event) => update("category", event.target.value)}
+                onChange={(event) => {
+                  update("category", event.target.value);
+                  setSuggestedCategory(null);
+                }}
               >
                 {CATEGORIES.map((category) => (
                   <option key={category} value={category}>
@@ -124,6 +229,16 @@ export const NewDonation = () => {
           </div>
 
           <div>
+            <label className="label">Tags (comma separated, optional)</label>
+            <input
+              className="input"
+              value={form.tags}
+              onChange={(event) => update("tags", event.target.value)}
+              placeholder="rice, chicken"
+            />
+          </div>
+
+          <div>
             <label className="label">Pickup address</label>
             <input
               className="input"
@@ -132,6 +247,35 @@ export const NewDonation = () => {
               required
               minLength={3}
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Prepared at</label>
+              <input
+                type="datetime-local"
+                className="input"
+                value={form.preparedAt}
+                onChange={(event) => update("preparedAt", event.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="label">Storage</label>
+              <select
+                className="input"
+                value={form.storageType}
+                onChange={(event) =>
+                  update("storageType", event.target.value)
+                }
+              >
+                {STORAGE_TYPES.map((storage) => (
+                  <option key={storage} value={storage}>
+                    {storage}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -157,6 +301,35 @@ export const NewDonation = () => {
                 required
               />
             </div>
+          </div>
+
+          <div
+            className={`rounded-lg px-3 py-2 text-xs ${
+              withinEstimate
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-amber-50 text-amber-800"
+            }`}
+          >
+            <p>
+              Pickup window {windowHours}h, {form.storageType} storage estimate{" "}
+              {safeHours}h.{" "}
+              {withinEstimate
+                ? "Inside the estimate, so charities can match this donation."
+                : "Over the estimate, so charities will not match this donation."}
+            </p>
+            <p className="mt-1 text-slate-500">
+              Educational estimate, not a food safety certificate. The donor sets
+              the expiry time.
+            </p>
+            {!withinEstimate ? (
+              <button
+                type="button"
+                className="mt-2 text-brand-700 hover:underline"
+                onClick={useSafeWindow}
+              >
+                Set expiry to the {safeHours}h estimate
+              </button>
+            ) : null}
           </div>
 
           <button className="btn-primary w-full" disabled={loading}>

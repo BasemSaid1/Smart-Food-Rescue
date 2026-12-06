@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ErrorBox } from "../components/Spinner";
+import { CATEGORIES } from "../types";
+import type { FoodCategory } from "../types";
 
 type Step = "form" | "otp";
 
@@ -21,9 +23,13 @@ export const Signup = () => {
     phone: "",
     address: "",
     organizationName: "",
+    capacityKg: 50,
     lat: 30.0444,
     lng: 31.2357,
   });
+  const [acceptedCategories, setAcceptedCategories] = useState<FoodCategory[]>(
+    [...CATEGORIES],
+  );
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -47,7 +53,11 @@ export const Signup = () => {
           role,
           ...(form.phone && { phone: form.phone }),
           ...(form.address && { address: form.address }),
-          ...(role === "Charity" && { organizationName: form.organizationName }),
+          ...(role === "Charity" && {
+            organizationName: form.organizationName,
+            capacityKg: Number(form.capacityKg),
+            acceptedCategories,
+          }),
           location: { lat: Number(form.lat), lng: Number(form.lng) },
         },
       });
@@ -135,17 +145,65 @@ export const Signup = () => {
             </div>
 
             {role === "Charity" ? (
-              <div>
-                <label className="label">Organization name</label>
-                <input
-                  className="input"
-                  value={form.organizationName}
-                  onChange={(event) =>
-                    update("organizationName", event.target.value)
-                  }
-                  required
-                />
-              </div>
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="label">Organization name</label>
+                    <input
+                      className="input"
+                      value={form.organizationName}
+                      onChange={(event) =>
+                        update("organizationName", event.target.value)
+                      }
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Daily capacity (kg)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      className="input"
+                      value={form.capacityKg}
+                      onChange={(event) =>
+                        update("capacityKg", Number(event.target.value))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="label">Food you accept</label>
+                  <div className="flex flex-wrap gap-2">
+                    {CATEGORIES.map((category) => {
+                      const checked = acceptedCategories.includes(category);
+                      return (
+                        <button
+                          key={category}
+                          type="button"
+                          onClick={() =>
+                            setAcceptedCategories((current) =>
+                              checked
+                                ? current.filter((item) => item !== category)
+                                : [...current, category],
+                            )
+                          }
+                          className={`rounded-full border px-3 py-1 text-xs ${
+                            checked
+                              ? "border-brand-600 bg-brand-50 text-brand-700"
+                              : "border-slate-200 bg-white text-slate-600"
+                          }`}
+                        >
+                          {category}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Admin approval is needed before your charity can request food.
+                  </p>
+                </div>
+              </>
             ) : null}
 
             <div>

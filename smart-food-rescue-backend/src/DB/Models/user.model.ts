@@ -1,5 +1,10 @@
 import { HydratedDocument, model, Model, Schema, Types } from "mongoose";
-import { GenderEnum, RoleEnum } from "../../Utils/enums/user.enum";
+import {
+  GenderEnum,
+  RoleEnum,
+  VerificationStatusEnum,
+} from "../../Utils/enums/user.enum";
+import { FoodCategoryEnum } from "../../Utils/enums/donation.enum";
 import { generateHash } from "../../Utils/security/hash";
 import { generateOTP } from "../../Utils/generateOTP";
 import { emailEvents } from "../../Utils/events/email.events";
@@ -27,6 +32,13 @@ export interface IUser {
   organizationName?: string;
   registrationNumber?: string;
   capacityKg?: number;
+  // أنواع الطعام اللي الجمعية بتقبلها (تتحكم في المطابقة)
+  acceptedCategories?: FoodCategoryEnum[];
+  // توثيق الجمعية من الأدمن
+  verificationStatus?: VerificationStatusEnum;
+  verificationNote?: string;
+  verifiedAt?: Date;
+  verifiedBy?: Types.ObjectId;
 
   // موقع المتبرع (نقطة الاستلام) أو مقر الجمعية
   location?: { lat: number; lng: number };
@@ -69,6 +81,16 @@ export const userSchema = new Schema<IUser>(
     organizationName: String,
     registrationNumber: String,
     capacityKg: Number,
+    acceptedCategories: [
+      { type: String, enum: Object.values(FoodCategoryEnum) },
+    ],
+    verificationStatus: {
+      type: String,
+      enum: Object.values(VerificationStatusEnum),
+    },
+    verificationNote: { type: String, trim: true, maxlength: 300 },
+    verifiedAt: Date,
+    verifiedBy: { type: Schema.Types.ObjectId, ref: "User" },
     location: {
       lat: { type: Number },
       lng: { type: Number },

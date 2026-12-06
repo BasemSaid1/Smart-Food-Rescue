@@ -71,7 +71,7 @@ export const AdminDashboard = () => {
         <StatCard
           label="Match rate"
           value={`${overview.matchRate}%`}
-          hint={`${overview.deliveredRequests} delivered requests`}
+          hint={`${overview.deliveredRequests} of ${overview.totalRequests} requests delivered`}
         />
         <StatCard
           label="Pending requests"
@@ -82,7 +82,11 @@ export const AdminDashboard = () => {
 
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Donors" value={overview.totalDonors} />
-        <StatCard label="Charities" value={overview.totalCharities} />
+        <StatCard
+          label="Charities"
+          value={overview.totalCharities}
+          hint={`${overview.pendingCharities} waiting for approval`}
+        />
         <StatCard
           label="Avg kg / donation"
           value={overview.avgKgPerDonation}
