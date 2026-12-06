@@ -1,0 +1,506 @@
+import { Request, Response } from "express";
+import {
+  ICreateRequestDTO,
+  IRejectRequestDTO,
+  IRequestIdParamsDTO,
+} from "./request.dto";
+import {
+  BadRequestsExceptions,
+  ForbiddenExceptions,
+  NotFoundExceptions,
+} from "../../Utils/response/error.response";
+import { RequestModel } from "../../DB/Models/request.model";
+import { DonationModel } from "../../DB/Models/donation.model";
+import {
+  DonationStatusEnum,
+  RequestStatusEnum,
+} from "../../Utils/enums/donation.enum";
+import { RoleEnum } from "../../Utils/enums/user.enum";
+import { notificationEvents } from "../../Utils/events/notification.events";
+import { Types } from "mongoose";
+
+const donationFields = "title quantityKg category pickupAddress location expiresAt status images";
+
+const assertParticipant = ({
+  request,
+  userId,
+  role,
+}: {
+  request: { donorId: Types.ObjectId; charityId: Types.ObjectId };
+  userId: Types.ObjectId;
+  role: RoleEnum;
+}): void => {
+  if (role === RoleEnum.Admin) return;
+
+  const isOwner = request.donorId.equals(userId);
+  const isCharity = request.charityId.equals(userId);
+
+  if (!isOwner && !isCharity)
+    throw new ForbiddenExceptions("Not authorized to access this request");
+};
+
+class RequestService {
+  constructor() {}
+
+  createRequest = async (req: Request, res: Response): Promise<Response> => {
+    const { donationId, note }: ICreateRequestDTO = req.body;
+
+    const donation = await DonationModel.findOne({
+      _id: donationId,
+      freezedAt: { $exists: false },
+    });
+
+    if (!donation) throw new NotFoundExceptions("Donation Not Found");
+
+    if (donation.createdBy.equals(req.user!._id))
+      throw new BadRequestsExceptions("You Cannot Request Your Own Donation");
+
+    if (donation.status !== DonationStatusEnum.Available)
+      throw new BadRequestsExceptions("This donation is not available");
+
+    if (donation.expiresAt.getTime() < Date.now())
+      throw new BadRequestsExceptions("This donation has expired");
+
+    const existing = await RequestModel.findOne({
+      donationId,
+      charityId: req.user!._id,
+      status: {
+        $in: [
+          RequestStatusEnum.Pending,
+          RequestStatusEnum.Accepted,
+          RequestStatusEnum.PickedUp,
+        ],
+      },
+    });
+
+    if (existing)
+      throw new BadRequestsExceptions("You already have an open request");
+
+    const request = await RequestModel.create({
+      donationId,
+      charityId: req.user!._id,
+      donorId: donation.createdBy,
+      status: RequestStatusEnum.Pending,
+      ...(note && { note }),
+      timeline: [
+        {
+          status: RequestStatusEnum.Pending,
+          at: new Date(),
+          by: req.user!._id,
+          ...(note && { note }),
+        },
+      ],
+    });
+
+    notificationEvents.emit("requestNew", {
+      to: donation.createdBy,
+      sender: req.user!,
+      donationId: donation._id,
+      requestId: request._id,
+      title: donation.title,
+    });
+
+    return res.status(201).json({
+      status: "success",
+      message: "Request Created Successfully",
+      data: { request },
+    });
+  };
+
+  listMyRequests = async (req: Request, res: Response): Promise<Response> => {
+    const query = req.query as unknown as Record<string, string | undefined>;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
+
+    const filter: Record<string, unknown> = {
+      charityId: req.user!._id,
+      ...(query.status && { status: query.status }),
+    };
+
+    const [requests, total] = await Promise.all([
+      RequestModel.find(filter)
+        .populate("donationId", donationFields)
+        .populate("donorId", "firstName lastName organizationName address phone")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      RequestModel.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Requests Retrieved Successfully",
+      data: { requests, total, page, limit },
+    });
+  };
+
+  listIncomingRequests = async (
+    req: Request,
+    res: Response,
+  ): Promise<Response> => {
+    const query = req.query as unknown as Record<string, string | undefined>;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
+
+    const filter: Record<string, unknown> = {
+      donorId: req.user!._id,
+      ...(query.status && { status: query.status }),
+    };
+
+    const [requests, total] = await Promise.all([
+      RequestModel.find(filter)
+        .populate("donationId", donationFields)
+        .populate("charityId", "firstName lastName organizationName address phone capacityKg")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      RequestModel.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Requests Retrieved Successfully",
+      data: { requests, total, page, limit },
+    });
+  };
+
+  getRequestById = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+
+    const found = await RequestModel.findById(requestId);
+
+    if (!found) throw new NotFoundExceptions("Request Not Found");
+
+    assertParticipant({
+      request: found,
+      userId: req.user!._id,
+      role: req.user!.role,
+    });
+
+    const request = await RequestModel.findById(requestId)
+      .populate("donationId", donationFields)
+      .populate("charityId", "firstName lastName organizationName address phone")
+      .populate("donorId", "firstName lastName organizationName address phone")
+      .lean();
+
+    return res.status(200).json({
+      status: "success",
+      message: "Request Retrieved Successfully",
+      data: { request },
+    });
+  };
+
+  acceptRequest = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+
+    const request = await RequestModel.findById(requestId);
+    if (!request) throw new NotFoundExceptions("Request Not Found");
+
+    if (!request.donorId.equals(req.user!._id))
+      throw new ForbiddenExceptions("Not authorized to accept this request");
+
+    if (request.status !== RequestStatusEnum.Pending)
+      throw new BadRequestsExceptions("Request is not pending");
+
+    const donation = await DonationModel.findById(request.donationId);
+    if (!donation) throw new NotFoundExceptions("Donation Not Found");
+
+    if (donation.status !== DonationStatusEnum.Available)
+      throw new BadRequestsExceptions("Donation is no longer available");
+
+    const now = new Date();
+
+    const updated = await RequestModel.findByIdAndUpdate(
+      requestId,
+      {
+        status: RequestStatusEnum.Accepted,
+        $push: {
+          timeline: {
+            status: RequestStatusEnum.Accepted,
+            at: now,
+            by: req.user!._id,
+          },
+        },
+      },
+      { new: true },
+    );
+
+    await DonationModel.updateOne(
+      { _id: donation._id },
+      {
+        $set: {
+          status: DonationStatusEnum.Reserved,
+          acceptedBy: request.charityId,
+        },
+      },
+    );
+
+    // باقي الطلبات على نفس التبرع بتترفض
+    await RequestModel.updateMany(
+      {
+        donationId: donation._id,
+        _id: { $ne: request._id },
+        status: RequestStatusEnum.Pending,
+      },
+      {
+        $set: {
+          status: RequestStatusEnum.Rejected,
+          rejectionReason: "Another charity was selected",
+        },
+        $push: {
+          timeline: {
+            status: RequestStatusEnum.Rejected,
+            at: now,
+            note: "Another charity was selected",
+          },
+        },
+      },
+    );
+
+    notificationEvents.emit("requestAccepted", {
+      to: request.charityId,
+      sender: req.user!,
+      donationId: donation._id,
+      requestId: request._id,
+      title: donation.title,
+    });
+
+    return res.status(200).json({
+      status: "success",
+      message: "Request Accepted Successfully",
+      data: { request: updated },
+    });
+  };
+
+  rejectRequest = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+    const { reason }: IRejectRequestDTO = req.body;
+
+    const request = await RequestModel.findById(requestId);
+    if (!request) throw new NotFoundExceptions("Request Not Found");
+
+    if (!request.donorId.equals(req.user!._id))
+      throw new ForbiddenExceptions("Not authorized to reject this request");
+
+    if (request.status !== RequestStatusEnum.Pending)
+      throw new BadRequestsExceptions("Request is not pending");
+
+    const updated = await RequestModel.findByIdAndUpdate(
+      requestId,
+      {
+        status: RequestStatusEnum.Rejected,
+        ...(reason && { rejectionReason: reason }),
+        $push: {
+          timeline: {
+            status: RequestStatusEnum.Rejected,
+            at: new Date(),
+            by: req.user!._id,
+            ...(reason && { note: reason }),
+          },
+        },
+      },
+      { new: true },
+    );
+
+    const donation = await DonationModel.findById(request.donationId);
+
+    if (donation) {
+      notificationEvents.emit("requestRejected", {
+        to: request.charityId,
+        sender: req.user!,
+        donationId: donation._id,
+        requestId: request._id,
+        title: donation.title,
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Request Rejected Successfully",
+      data: { request: updated },
+    });
+  };
+
+  pickupRequest = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+
+    const request = await RequestModel.findById(requestId);
+    if (!request) throw new NotFoundExceptions("Request Not Found");
+
+    if (!request.charityId.equals(req.user!._id))
+      throw new ForbiddenExceptions("Not authorized to update this request");
+
+    if (request.status !== RequestStatusEnum.Accepted)
+      throw new BadRequestsExceptions("Request must be accepted first");
+
+    const updated = await RequestModel.findByIdAndUpdate(
+      requestId,
+      {
+        status: RequestStatusEnum.PickedUp,
+        $push: {
+          timeline: {
+            status: RequestStatusEnum.PickedUp,
+            at: new Date(),
+            by: req.user!._id,
+          },
+        },
+      },
+      { new: true },
+    );
+
+    const donation = await DonationModel.findById(request.donationId);
+
+    if (donation) {
+      notificationEvents.emit("requestPickedUp", {
+        to: request.donorId,
+        sender: req.user!,
+        donationId: donation._id,
+        requestId: request._id,
+        title: donation.title,
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Request Marked As Picked Up",
+      data: { request: updated },
+    });
+  };
+
+  deliverRequest = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+
+    const request = await RequestModel.findById(requestId);
+    if (!request) throw new NotFoundExceptions("Request Not Found");
+
+    if (!request.charityId.equals(req.user!._id))
+      throw new ForbiddenExceptions("Not authorized to update this request");
+
+    if (request.status !== RequestStatusEnum.PickedUp)
+      throw new BadRequestsExceptions("Request must be picked up first");
+
+    const now = new Date();
+
+    const updated = await RequestModel.findByIdAndUpdate(
+      requestId,
+      {
+        status: RequestStatusEnum.Delivered,
+        $push: {
+          timeline: {
+            status: RequestStatusEnum.Delivered,
+            at: now,
+            by: req.user!._id,
+          },
+        },
+      },
+      { new: true },
+    );
+
+    const donation = await DonationModel.findByIdAndUpdate(
+      request.donationId,
+      {
+        $set: {
+          status: DonationStatusEnum.Completed,
+          completedAt: now,
+        },
+      },
+      { new: true },
+    );
+
+    if (donation) {
+      notificationEvents.emit("requestDelivered", {
+        to: request.donorId,
+        sender: req.user!,
+        donationId: donation._id,
+        requestId: request._id,
+        title: donation.title,
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Request Delivered Successfully",
+      data: { request: updated },
+    });
+  };
+
+  cancelRequest = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+
+    const request = await RequestModel.findById(requestId);
+    if (!request) throw new NotFoundExceptions("Request Not Found");
+
+    const isCharity = request.charityId.equals(req.user!._id);
+    const isDonor = request.donorId.equals(req.user!._id);
+
+    if (!isCharity && !isDonor)
+      throw new ForbiddenExceptions("Not authorized to cancel this request");
+
+    if (
+      request.status !== RequestStatusEnum.Pending &&
+      request.status !== RequestStatusEnum.Accepted
+    )
+      throw new BadRequestsExceptions("This request cannot be cancelled");
+
+    const updated = await RequestModel.findByIdAndUpdate(
+      requestId,
+      {
+        status: RequestStatusEnum.Cancelled,
+        $push: {
+          timeline: {
+            status: RequestStatusEnum.Cancelled,
+            at: new Date(),
+            by: req.user!._id,
+          },
+        },
+      },
+      { new: true },
+    );
+
+    // لو التبرع كان محجوز للجمعية دي يرجع متاح تاني
+    await DonationModel.updateOne(
+      {
+        _id: request.donationId,
+        status: DonationStatusEnum.Reserved,
+        acceptedBy: request.charityId,
+      },
+      {
+        $set: { status: DonationStatusEnum.Available },
+        $unset: { acceptedBy: true },
+      },
+    );
+
+    const donation = await DonationModel.findById(request.donationId);
+
+    if (donation) {
+      notificationEvents.emit("requestCancelled", {
+        to: isCharity ? request.donorId : request.charityId,
+        sender: req.user!,
+        donationId: donation._id,
+        requestId: request._id,
+        title: donation.title,
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Request Cancelled Successfully",
+      data: { request: updated },
+    });
+  };
+}
+export default new RequestService();

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+Config/dev.env
+uploads/
+.env
+
+# Logs
+*.log

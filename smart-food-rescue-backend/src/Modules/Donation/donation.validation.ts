@@ -1,0 +1,94 @@
+import { z } from "zod";
+
+const categorySchema = z.enum([
+  "Cooked",
+  "Bakery",
+  "Produce",
+  "Dairy",
+  "Canned",
+  "Other",
+]);
+
+const donationBodySchema = z.strictObject({
+  title: z
+    .string({ error: "Title must be Required" })
+    .min(3, { error: "Title must be at least 3 characters" })
+    .max(120, { error: "Title must be at most 120 characters" }),
+  description: z.string().max(1000).optional(),
+  category: categorySchema,
+  quantityKg: z.coerce
+    .number({ error: "Quantity must be a number" })
+    .min(0.1, { error: "Quantity must be at least 0.1 kg" })
+    .max(10000),
+  pickupAddress: z
+    .string({ error: "Pickup address must be Required" })
+    .min(3, { error: "Pickup address must be at least 3 characters" })
+    .max(250),
+  lat: z.coerce.number({ error: "Latitude must be a number" }).min(-90).max(90),
+  lng: z.coerce
+    .number({ error: "Longitude must be a number" })
+    .min(-180)
+    .max(180),
+  availableFrom: z.coerce.date({ error: "Invalid availableFrom date" }),
+  expiresAt: z.coerce.date({ error: "Invalid expiresAt date" }),
+});
+
+export const createDonationSchema = {
+  body: donationBodySchema.superRefine((data, ctx) => {
+    if (data.expiresAt.getTime() <= data.availableFrom.getTime()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["expiresAt"],
+        message: "expiresAt must be after availableFrom",
+      });
+    }
+  }),
+};
+
+export const updateDonationSchema = {
+  params: z.strictObject({
+    donationId: z
+      .string({ error: "Donation ID must be Required" })
+      .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
+  }),
+  body: z
+    .strictObject({
+      title: z.string().min(3).max(120).optional(),
+      description: z.string().max(1000).optional(),
+      category: categorySchema.optional(),
+      quantityKg: z.coerce.number().min(0.1).max(10000).optional(),
+      pickupAddress: z.string().min(3).max(250).optional(),
+      lat: z.coerce.number().min(-90).max(90).optional(),
+      lng: z.coerce.number().min(-180).max(180).optional(),
+      availableFrom: z.coerce.date().optional(),
+      expiresAt: z.coerce.date().optional(),
+    })
+    .refine((data) => Object.keys(data).length > 0, {
+      message: "Nothing to update",
+    }),
+};
+
+export const donationIdParamsSchema = {
+  params: z.strictObject({
+    donationId: z
+      .string({ error: "Donation ID must be Required" })
+      .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
+  }),
+};
+
+export const listDonationsSchema = {
+  query: z.object({
+    q: z.string().trim().max(120).optional(),
+    category: categorySchema.optional(),
+    status: z
+      .enum(["Available", "Reserved", "Completed", "Expired", "Cancelled"])
+      .optional(),
+    minQuantity: z.coerce.number().min(0).optional(),
+    maxQuantity: z.coerce.number().min(0).optional(),
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    radiusKm: z.coerce.number().min(0.1).max(500).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(20),
+  }),
+};

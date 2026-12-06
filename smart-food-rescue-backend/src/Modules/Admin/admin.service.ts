@@ -1,0 +1,242 @@
+import { Request, Response } from "express";
+import { IUserIdParamsDTO } from "./admin.dto";
+import { NotFoundExceptions } from "../../Utils/response/error.response";
+import { UserModel } from "../../DB/Models/user.model";
+import { DonationModel } from "../../DB/Models/donation.model";
+import { RequestModel } from "../../DB/Models/request.model";
+import { RoleEnum } from "../../Utils/enums/user.enum";
+import {
+  DonationStatusEnum,
+  RequestStatusEnum,
+} from "../../Utils/enums/donation.enum";
+import { toMeals } from "../../Utils/constants/impact";
+
+const percentage = (part: number, total: number): number =>
+  total === 0 ? 0 : Math.round((part / total) * 100);
+
+class AdminService {
+  constructor() {}
+
+  getStats = async (req: Request, res: Response): Promise<Response> => {
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
+    sixMonthsAgo.setDate(1);
+    sixMonthsAgo.setHours(0, 0, 0, 0);
+
+    const [
+      totalDonations,
+      activeDonations,
+      completedDonations,
+      kgAgg,
+      totalDonors,
+      totalCharities,
+      totalRequests,
+      pendingRequests,
+      deliveredRequests,
+      monthlyAgg,
+    ] = await Promise.all([
+      DonationModel.countDocuments({ freezedAt: { $exists: false } }),
+      DonationModel.countDocuments({
+        status: DonationStatusEnum.Available,
+        freezedAt: { $exists: false },
+      }),
+      DonationModel.countDocuments({ status: DonationStatusEnum.Completed }),
+      DonationModel.aggregate<{ total: number }>([
+        { $match: { status: DonationStatusEnum.Completed } },
+        { $group: { _id: null, total: { $sum: "$quantityKg" } } },
+      ]),
+      UserModel.countDocuments({ role: RoleEnum.Donor }),
+      UserModel.countDocuments({ role: RoleEnum.Charity }),
+      RequestModel.countDocuments({}),
+      RequestModel.countDocuments({ status: RequestStatusEnum.Pending }),
+      RequestModel.countDocuments({ status: RequestStatusEnum.Delivered }),
+      DonationModel.aggregate<{
+        _id: { year: number; month: number };
+        kg: number;
+        donations: number;
+      }>([
+        {
+          $match: {
+            status: DonationStatusEnum.Completed,
+            completedAt: { $gte: sixMonthsAgo },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              year: { $year: "$completedAt" },
+              month: { $month: "$completedAt" },
+            },
+            kg: { $sum: "$quantityKg" },
+            donations: { $sum: 1 },
+          },
+        },
+        { $sort: { "_id.year": 1, "_id.month": 1 } },
+      ]),
+    ]);
+
+    const kgRescued = Math.round((kgAgg[0]?.total ?? 0) * 10) / 10;
+
+    const monthly = monthlyAgg.map((item) => ({
+      month: `${item._id.year}-${String(item._id.month).padStart(2, "0")}`,
+      kg: Math.round(item.kg * 10) / 10,
+      meals: toMeals(item.kg),
+      donations: item.donations,
+    }));
+
+    return res.status(200).json({
+      status: "success",
+      message: "Stats Retrieved Successfully",
+      data: {
+        overview: {
+          totalDonations,
+          activeDonations,
+          completedDonations,
+          kgRescued,
+          mealsRescued: toMeals(kgRescued),
+          totalDonors,
+          totalCharities,
+          totalRequests,
+          pendingRequests,
+          deliveredRequests,
+          matchRate: percentage(deliveredRequests, totalDonations),
+          avgKgPerDonation:
+            completedDonations === 0
+              ? 0
+              : Math.round((kgRescued / completedDonations) * 10) / 10,
+        },
+        monthly,
+      },
+    });
+  };
+
+  listUsers = async (req: Request, res: Response): Promise<Response> => {
+    const query = req.query as unknown as Record<string, string | undefined>;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
+
+    const filter: Record<string, unknown> = {
+      ...(query.role && { role: query.role }),
+      ...(query.q && {
+        $or: [
+          { firstName: { $regex: query.q, $options: "i" } },
+          { lastName: { $regex: query.q, $options: "i" } },
+          { email: { $regex: query.q, $options: "i" } },
+          { organizationName: { $regex: query.q, $options: "i" } },
+        ],
+      }),
+      ...(query.blocked === "true" && { blockedAt: { $exists: true } }),
+      ...(query.blocked === "false" && { blockedAt: { $exists: false } }),
+    };
+
+    const [users, total] = await Promise.all([
+      UserModel.find(filter)
+        .select("-password -confirmEmailOTP -resetPasswordOTP -__v")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      UserModel.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Users Retrieved Successfully",
+      data: { users, total, page, limit },
+    });
+  };
+
+  blockUser = async (req: Request, res: Response): Promise<Response> => {
+    const { userId }: IUserIdParamsDTO = req.params as { userId: string };
+
+    const user = await UserModel.findOneAndUpdate(
+      { _id: userId, role: { $ne: RoleEnum.Admin } },
+      { $set: { blockedAt: new Date() } },
+      { new: true },
+    ).select("-password -confirmEmailOTP -resetPasswordOTP -__v");
+
+    if (!user) throw new NotFoundExceptions("User Not Found");
+
+    return res.status(200).json({
+      status: "success",
+      message: "User Blocked Successfully",
+      data: { user },
+    });
+  };
+
+  unblockUser = async (req: Request, res: Response): Promise<Response> => {
+    const { userId }: IUserIdParamsDTO = req.params as { userId: string };
+
+    const user = await UserModel.findOneAndUpdate(
+      { _id: userId },
+      { $unset: { blockedAt: true } },
+      { new: true },
+    ).select("-password -confirmEmailOTP -resetPasswordOTP -__v");
+
+    if (!user) throw new NotFoundExceptions("User Not Found");
+
+    return res.status(200).json({
+      status: "success",
+      message: "User Unblocked Successfully",
+      data: { user },
+    });
+  };
+
+  listDonations = async (req: Request, res: Response): Promise<Response> => {
+    const query = req.query as unknown as Record<string, string | undefined>;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
+
+    const filter: Record<string, unknown> = {
+      freezedAt: { $exists: false },
+      ...(query.status && { status: query.status }),
+      ...(query.q && { title: { $regex: query.q, $options: "i" } }),
+    };
+
+    const [donations, total] = await Promise.all([
+      DonationModel.find(filter)
+        .populate("createdBy", "firstName lastName organizationName role")
+        .populate("acceptedBy", "firstName lastName organizationName")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      DonationModel.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Donations Retrieved Successfully",
+      data: { donations, total, page, limit },
+    });
+  };
+
+  listRequests = async (req: Request, res: Response): Promise<Response> => {
+    const query = req.query as unknown as Record<string, string | undefined>;
+    const page = Number(query.page) || 1;
+    const limit = Number(query.limit) || 20;
+
+    const filter: Record<string, unknown> = {
+      ...(query.status && { status: query.status }),
+    };
+
+    const [requests, total] = await Promise.all([
+      RequestModel.find(filter)
+        .populate("donationId", "title quantityKg status")
+        .populate("charityId", "firstName lastName organizationName")
+        .populate("donorId", "firstName lastName organizationName")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      RequestModel.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Requests Retrieved Successfully",
+      data: { requests, total, page, limit },
+    });
+  };
+}
+export default new AdminService();

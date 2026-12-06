@@ -1,0 +1,40 @@
+{
+  "name": "smart-food-rescue",
+  "version": "1.0.0",
+  "description": "Smart Food Rescue - food waste reduction platform (graduation project)",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": " concurrently  \"tsc --watch\"  \"node --watch ./dist/index.js\"  ",
+    "build": "tsc",
+    "start": "node ./dist/index.js",
+    "seed": "node ./dist/seed.js"
+  },
+  "keywords": [],
+  "author": "Basem Said",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.2.0",
+    "@types/node": "^26.1.2",
+    "@types/nodemailer": "^8.0.1",
+    "concurrently": "^10.0.4",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.6.1",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.8.1",
+    "multer": "^2.2.0",
+    "nodemailer": "^9.0.3",
+    "zod": "^4.4.3"
+  }
+}

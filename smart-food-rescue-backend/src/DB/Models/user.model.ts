@@ -1,0 +1,137 @@
+import { HydratedDocument, model, Model, Schema, Types } from "mongoose";
+import { GenderEnum, RoleEnum } from "../../Utils/enums/user.enum";
+import { generateHash } from "../../Utils/security/hash";
+import { generateOTP } from "../../Utils/generateOTP";
+import { emailEvents } from "../../Utils/events/email.events";
+
+export interface IUser {
+  _id: Types.ObjectId;
+  firstName: string;
+  lastName: string;
+  userName?: string;
+
+  email: string;
+  confirmEmailOTP?: string;
+  confirmedAt?: Date;
+
+  password: string;
+  resetPasswordOTP?: string;
+
+  phone?: string;
+  address?: string;
+
+  gender: GenderEnum;
+  role: RoleEnum;
+
+  // بيانات الجمعية
+  organizationName?: string;
+  registrationNumber?: string;
+  capacityKg?: number;
+
+  // موقع المتبرع (نقطة الاستلام) أو مقر الجمعية
+  location?: { lat: number; lng: number };
+
+  blockedAt?: Date;
+  notificationEnabled?: boolean;
+  lastSeen: Date;
+
+  createdAt: Date;
+  updatedAt?: Date;
+}
+
+export const userSchema = new Schema<IUser>(
+  {
+    firstName: { type: String, required: true, minLength: 3, maxLength: 25 },
+    lastName: { type: String, required: true, minLength: 3, maxLength: 25 },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
+    confirmEmailOTP: String,
+    confirmedAt: Date,
+    password: { type: String, required: true },
+    resetPasswordOTP: String,
+    address: String,
+    phone: String,
+    gender: {
+      type: String,
+      enum: Object.values(GenderEnum),
+      default: GenderEnum.Male,
+    },
+    role: {
+      type: String,
+      enum: Object.values(RoleEnum),
+      default: RoleEnum.Donor,
+    },
+    organizationName: String,
+    registrationNumber: String,
+    capacityKg: Number,
+    location: {
+      lat: { type: Number },
+      lng: { type: Number },
+    },
+    blockedAt: Date,
+    notificationEnabled: { type: Boolean, default: true },
+    lastSeen: { type: Date },
+  },
+  {
+    timestamps: true,
+    toObject: { virtuals: true },
+    toJSON: {
+      virtuals: true,
+      transform(doc, ret: Record<string, unknown>) {
+        delete ret.password;
+        delete ret.confirmEmailOTP;
+        delete ret.resetPasswordOTP;
+        return ret;
+      },
+    },
+  },
+);
+
+userSchema
+  .virtual("userName")
+  .set(function (value: string) {
+    const [firstName, ...rest] = value.trim().split(/\s+/);
+    this.set({ firstName, lastName: rest.join(" ") });
+  })
+  .get(function (this: IUser) {
+    return `${this.firstName} ${this.lastName}`;
+  });
+
+userSchema.pre("validate", function () {
+  this.email = this.email.toLowerCase().trim();
+});
+
+// Hook واحد بيتكفل بالباسورد + الـ OTP + بعت الإيميل بنفس الترتيب المضمون
+userSchema.pre(
+  "save",
+  async function (this: HUserDocument & { wasNew: boolean }) {
+    this.wasNew = this.isNew;
+
+    if (this.isModified("password")) {
+      this.password = await generateHash(this.password);
+    }
+
+    if (this.wasNew && !this.confirmedAt) {
+      const otp = generateOTP();
+      this.confirmEmailOTP = await generateHash(otp);
+
+      // متبعتش الـ hashed otp بالغلط، ابعت الـ plain otp اللي المستخدم هيدخله
+      emailEvents.emit("confirmEmail", {
+        to: this.email,
+        userName: this.userName,
+        otp,
+      });
+    }
+  },
+);
+
+userSchema.index({ role: 1, createdAt: -1 });
+
+export const UserModel: Model<IUser> = model<IUser>("User", userSchema);
+
+export type HUserDocument = HydratedDocument<IUser>;

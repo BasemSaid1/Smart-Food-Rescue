@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, errorMessage } from "../../lib/api";
+import type { Donation, FoodRequest } from "../../types";
+import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
+import { StatusBadge } from "../../components/StatusBadge";
+import { formatDateTime } from "../../lib/format";
+
+export const MyRequests = () => {
+  const [requests, setRequests] = useState<FoodRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await api<{ requests: FoodRequest[] }>(
+        "/requests/my?limit=50",
+      );
+      setRequests(response.data.requests);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const act = async (
+    requestId: string,
+    action: "pickup" | "deliver" | "cancel",
+  ) => {
+    setError("");
+    try {
+      await api(`/requests/${requestId}/${action}`, { method: "PATCH" });
+      await load();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-xl font-semibold">My requests</h1>
+        <p className="text-sm text-slate-500">
+          Follow each pickup from request to delivery.
+        </p>
+      </div>
+
+      {error ? <ErrorBox message={error} /> : null}
+      {loading ? <Spinner /> : null}
+
+      {!loading && requests.length === 0 ? (
+        <EmptyState
+          title="No requests yet"
+          hint="Browse available food and send your first request."
+        />
+      ) : null}
+
+      <div className="space-y-3">
+        {requests.map((request) => {
+          const donation = request.donationId as Donation;
+
+          return (
+            <div key={request._id} className="card">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-medium">{donation?.title ?? "Donation"}</p>
+                  <p className="text-sm text-slate-500">
+                    {donation?.quantityKg ?? "-"} kg -{" "}
+                    {donation?.pickupAddress ?? ""}
+                  </p>
+                </div>
+                <StatusBadge status={request.status} />
+              </div>
+
+              <ol className="mt-4 flex flex-wrap gap-2 text-xs">
+                {request.timeline.map((entry, index) => (
+                  <li
+                    key={`${entry.status}-${index}`}
+                    className="rounded-full bg-slate-100 px-2 py-1 text-slate-600"
+                  >
+                    {entry.status} - {formatDateTime(entry.at)}
+                  </li>
+                ))}
+              </ol>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {request.status === "Accepted" ? (
+                  <button
+                    className="btn-primary"
+                    onClick={() => void act(request._id, "pickup")}
+                  >
+                    Mark picked up
+                  </button>
+                ) : null}
+                {request.status === "PickedUp" ? (
+                  <button
+                    className="btn-primary"
+                    onClick={() => void act(request._id, "deliver")}
+                  >
+                    Mark delivered
+                  </button>
+                ) : null}
+                {request.status === "Pending" || request.status === "Accepted" ? (
+                  <button
+                    className="btn-ghost"
+                    onClick={() => void act(request._id, "cancel")}
+                  >
+                    Cancel
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
