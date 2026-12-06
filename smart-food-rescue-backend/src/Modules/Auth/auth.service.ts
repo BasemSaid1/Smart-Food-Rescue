@@ -78,12 +78,9 @@ class AuthService {
   login = async (req: Request, res: Response): Promise<Response> => {
     const { email, password }: ILoginDTO = req.body;
 
-    const user = await UserModel.findOne({
-      email,
-      confirmedAt: { $exists: true },
-    });
+    const user = await UserModel.findOne({ email });
 
-    if (!user) throw new NotFoundExceptions("Invalid Account or not confirmed");
+    if (!user) throw new NotFoundExceptions("Invalid Account");
 
     if (user.blockedAt) throw new BadRequestsExceptions("Account is blocked");
 
