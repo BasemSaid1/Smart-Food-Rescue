@@ -1,7 +1,28 @@
 import { NextFunction, Request, Response } from "express";
-import { TokenTypeEnum, decodeToken } from "../Utils/security/token";
+import {
+  TokenTypeEnum,
+  decodeTokenValue,
+} from "../Utils/security/token";
 import { RoleEnum } from "../Utils/enums/user.enum";
 import { ForbiddenExceptions } from "../Utils/response/error.response";
+import { ACCESS_COOKIE, parseCookies } from "../Utils/security/cookies";
+
+// التوكن بييجي من الكوكي (الفرونت) أو من هيدر Authorization (سكربتات / curl)
+const readToken = (
+  req: Request,
+): { token: string | undefined; source: "cookie" | "bearer" | "none" } => {
+  const header = req.headers.authorization;
+  if (header) {
+    const [bearer, token] = header.split(" ");
+    if (bearer === "Bearer" && token) return { token, source: "bearer" };
+    return { token: undefined, source: "bearer" };
+  }
+
+  const cookie = parseCookies(req.headers.cookie)[ACCESS_COOKIE];
+  if (cookie) return { token: cookie, source: "cookie" };
+
+  return { token: undefined, source: "none" };
+};
 
 export const authentication = (
   tokenType: TokenTypeEnum = TokenTypeEnum.Access,
@@ -11,13 +32,13 @@ export const authentication = (
     res: Response,
     next: NextFunction,
   ): Promise<void> => {
-    const { user, decoded } = await decodeToken({
-      authorization: req.headers.authorization,
-      tokenType,
-    });
+    const { token, source } = readToken(req);
+
+    const { user, decoded } = await decodeTokenValue({ token, tokenType });
 
     req.user = user;
     req.decoded = decoded;
+    req.authSource = source;
     next();
   };
 };

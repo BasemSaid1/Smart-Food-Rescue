@@ -14,6 +14,9 @@ export interface IFoodRequest {
   charityId: Types.ObjectId;
   donorId: Types.ObjectId;
   status: RequestStatusEnum;
+  // مفتاح فريد للطلب المفتوح: تبرع + جمعية. بيتشال لما الطلب يتقفل
+  // عشان الفهرس الفريد يمنع طلبين مفتوحين لنفس الجمعية على نفس التبرع
+  openKey?: string;
   note?: string;
   rejectionReason?: string;
   timeline: IRequestTimeline[];
@@ -49,6 +52,7 @@ export const requestSchema = new Schema<IFoodRequest>(
       enum: Object.values(RequestStatusEnum),
       default: RequestStatusEnum.Pending,
     },
+    openKey: { type: String },
     note: { type: String, trim: true, maxlength: 500 },
     rejectionReason: { type: String, trim: true, maxlength: 500 },
     timeline: { type: [timelineSchema], default: [] },
@@ -58,6 +62,8 @@ export const requestSchema = new Schema<IFoodRequest>(
 
 // طلب واحد مفتوح لكل جمعية على نفس التبرع
 requestSchema.index({ donationId: 1, charityId: 1, status: 1 });
+// طلب مفتوح واحد بالكتير لكل (تبرع، جمعية) - الضمان على مستوى الداتابيز
+requestSchema.index({ openKey: 1 }, { unique: true, sparse: true });
 requestSchema.index({ charityId: 1, createdAt: -1 });
 requestSchema.index({ donorId: 1, createdAt: -1 });
 

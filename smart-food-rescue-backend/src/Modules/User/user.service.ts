@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { parsePagination } from "../../Utils/pagination";
 import { IUpdateProfileDTO, IUserIdParamsDTO } from "./user.dto";
 import { NotFoundExceptions } from "../../Utils/response/error.response";
 import { UserModel } from "../../DB/Models/user.model";
@@ -44,8 +45,7 @@ class UserService {
   listCharities = async (req: Request, res: Response): Promise<Response> => {
     const query = req.query as unknown as Record<string, string | undefined>;
     const q = query.q;
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const { page, limit } = parsePagination(query);
 
     const filter: Record<string, unknown> = {
       role: RoleEnum.Charity,

@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { parsePagination } from "../../Utils/pagination";
 import { INotificationParamsDTO } from "./notification.dto";
 import { NotFoundExceptions } from "../../Utils/response/error.response";
 import { notificationModel } from "../../DB/Models/notification.model";
@@ -11,8 +12,7 @@ class NotificationService {
     res: Response,
   ): Promise<Response> => {
     const query = req.query as unknown as Record<string, string | undefined>;
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const { page, limit } = parsePagination(query);
     const unreadOnly = query.unreadOnly === "true";
 
     const filter = {

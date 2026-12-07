@@ -4,8 +4,10 @@ import { api, errorMessage } from "../../lib/api";
 import type { Donation, RankedItem, RejectedItem } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { timeLeft } from "../../lib/format";
+import { useAuth } from "../../lib/auth";
 
 export const Recommendations = () => {
+  const { user } = useAuth();
   const [items, setItems] = useState<RankedItem[]>([]);
   const [rejected, setRejected] = useState<RejectedItem[]>([]);
   const [source, setSource] = useState<"rules" | "gemini">("rules");
@@ -15,6 +17,15 @@ export const Recommendations = () => {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+
+    if (user && user.verificationStatus !== "Approved") {
+      setError(
+        "AI picks unlock after the admin approves your charity account.",
+      );
+      setLoading(false);
+      return;
+    }
+
     try {
       const response = await api<{
         source: "rules" | "gemini";
@@ -29,7 +40,7 @@ export const Recommendations = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     void load();

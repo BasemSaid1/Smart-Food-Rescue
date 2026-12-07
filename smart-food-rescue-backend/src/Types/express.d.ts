@@ -6,6 +6,8 @@ declare global {
     interface Request {
       user?: HUserDocument;
       decoded?: ITokenPayload;
+      // التوكن جه من كوكي ولا من هيدر Authorization
+      authSource?: "cookie" | "bearer" | "none";
     }
 
     namespace Multer {

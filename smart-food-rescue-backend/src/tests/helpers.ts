@@ -1,13 +1,20 @@
 import type { Request, Response } from "express";
 
+export interface IFakeCookie {
+  name: string;
+  value: string;
+}
+
 export interface IFakeResponse {
   status?: number;
   body?: unknown;
+  cookies?: IFakeCookie[];
+  cleared?: string[];
 }
 
 // req/res وهميين عشان نستدعي الـ service handlers من غير سيرفر
 export const fakeRes = (): { res: Response; out: IFakeResponse } => {
-  const out: IFakeResponse = {};
+  const out: IFakeResponse = { cookies: [], cleared: [] };
 
   const res = {
     status(code: number) {
@@ -16,6 +23,14 @@ export const fakeRes = (): { res: Response; out: IFakeResponse } => {
     },
     json(payload: unknown) {
       out.body = payload;
+      return res;
+    },
+    cookie(name: string, value: string) {
+      out.cookies?.push({ name, value });
+      return res;
+    },
+    clearCookie(name: string) {
+      out.cleared?.push(name);
       return res;
     },
   };

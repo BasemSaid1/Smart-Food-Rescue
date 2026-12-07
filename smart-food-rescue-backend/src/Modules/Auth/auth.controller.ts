@@ -2,24 +2,46 @@ import { validation } from "../../Middlewares/validation.middleware";
 import authService from "./auth.service";
 import * as validators from "../Auth/auth.validation";
 import { Router } from "express";
-import { authentication } from "../../Middlewares/authentication.middleware";
-import { TokenTypeEnum } from "../../Utils/security/token";
+import {
+  loginLimiter,
+  passwordResetLimiter,
+  refreshLimiter,
+  signupLimiter,
+} from "../../Utils/rate-limit/limiters";
 
 const router = Router();
 
-router.post("/signup", validation(validators.signupSchema), authService.signup);
-router.post("/login", validation(validators.loginSchema), authService.login);
-
-// router.patch(
-//   "/confirmEmail",
-//   validation(validators.confirmEmailSchema),
-//   authService.confirmEmail,
-// );
+router.post(
+  "/signup",
+  signupLimiter,
+  validation(validators.signupSchema),
+  authService.signup,
+);
 
 router.post(
-  "/refresh-token",
-  authentication(TokenTypeEnum.Refresh),
-  authService.refreshToken,
+  "/login",
+  loginLimiter,
+  validation(validators.loginSchema),
+  authService.login,
+);
+
+// التوكن بيتقرأ من الكوكي أو البودي جوه الـ service
+router.post("/refresh-token", refreshLimiter, authService.refreshToken);
+
+router.post("/logout", authService.logout);
+
+router.post(
+  "/forgot-password",
+  passwordResetLimiter,
+  validation(validators.forgotPasswordSchema),
+  authService.forgotPassword,
+);
+
+router.post(
+  "/reset-password",
+  passwordResetLimiter,
+  validation(validators.resetPasswordSchema),
+  authService.resetPassword,
 );
 
 export default router;

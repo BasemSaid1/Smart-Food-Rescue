@@ -332,11 +332,25 @@ test("a request is refused when the charity does not accept the category", async
 test("a request is refused when the donation has expired", async () => {
   await expectRefused(
     {
-      preparedAt: new Date(Date.now() - 5 * HOUR),
+      // لازم الترتيب يفضل سليم: preparedAt <= availableFrom <= expiresAt
+      preparedAt: new Date(Date.now() - 7 * HOUR),
+      availableFrom: new Date(Date.now() - 6 * HOUR),
       expiresAt: new Date(Date.now() - HOUR),
     },
     {},
     /has expired/,
+  );
+});
+
+test("a request is refused when the pickup window dates are out of order", async () => {
+  await expectRefused(
+    {
+      preparedAt: new Date(Date.now() - 7 * HOUR),
+      availableFrom: new Date(Date.now() - HOUR),
+      expiresAt: new Date(Date.now() - 6 * HOUR),
+    },
+    {},
+    /missing or invalid/,
   );
 });
 

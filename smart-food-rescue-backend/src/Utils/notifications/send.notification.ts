@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import mongoose, { Types } from "mongoose";
 import {
   notificationModel,
   NotificationTypeEnum,
@@ -24,6 +24,9 @@ export const sendNotification = async (data: {
       ...(data.requestId && { requestId: data.requestId }),
     });
   } catch (error) {
-    console.error("fail to save notification", error);
+    // لو الاتصال اتقفل (نهاية الاختبارات مثلًا) مش بنلوّث اللوج
+    if (mongoose.connection.readyState === 1) {
+      console.error("fail to save notification", error);
+    }
   }
 };

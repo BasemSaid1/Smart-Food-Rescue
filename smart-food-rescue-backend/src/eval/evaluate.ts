@@ -190,6 +190,7 @@ const toDonation = (item: IEvalCase) => ({
   quantityKg: item.quantityKg,
   preparedAt: new Date(NOW.getTime() - item.preparedHoursAgo * 3_600_000),
   storageType: item.storageType,
+  availableFrom: new Date(NOW.getTime() - item.preparedHoursAgo * 3_600_000),
   expiresAt: new Date(NOW.getTime() + item.hoursToExpiry * 3_600_000),
   location: { lat: item.lat, lng: item.lng },
 });

@@ -5,8 +5,10 @@ import type { Donation } from "../../types";
 import { ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatDateTime, personName, timeLeft } from "../../lib/format";
+import { useAuth } from "../../lib/auth";
 
 export const CharityDonationDetail = () => {
+  const { user } = useAuth();
   const { donationId } = useParams();
   const navigate = useNavigate();
   const [donation, setDonation] = useState<Donation | null>(null);
@@ -148,6 +150,13 @@ export const CharityDonationDetail = () => {
 
         {error ? <ErrorBox message={error} /> : null}
 
+        {user && user.verificationStatus !== "Approved" ? (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            Your charity account is {user.verificationStatus ?? "Pending"}.
+            Requesting food unlocks after the admin approves it.
+          </p>
+        ) : null}
+
         <textarea
           className="input"
           rows={3}
@@ -161,6 +170,7 @@ export const CharityDonationDetail = () => {
           onClick={() => void request()}
           disabled={
             sending ||
+            user?.verificationStatus !== "Approved" ||
             donation.status !== "Available" ||
             eligibility?.eligible === false
           }

@@ -19,6 +19,8 @@ export interface IUser {
 
   password: string;
   resetPasswordOTP?: string;
+  resetPasswordTokenHash?: string;
+  resetPasswordExpiresAt?: Date;
 
   phone?: string;
   address?: string;
@@ -40,6 +42,8 @@ export interface IUser {
 
   // موقع المتبرع (نقطة الاستلام) أو مقر الجمعية
   location?: { lat: number; lng: number };
+  // نفس الموقع بصيغة GeoJSON عشان البحث الجغرافي للجمعيات يبقى $geoNear
+  geo?: { type: "Point"; coordinates: [number, number] };
 
   blockedAt?: Date;
   notificationEnabled?: boolean;
@@ -64,6 +68,9 @@ export const userSchema = new Schema<IUser>(
     confirmedAt: Date,
     password: { type: String, required: true },
     resetPasswordOTP: String,
+    // توكن استعادة الباسورد: بنخزن الهاش بس
+    resetPasswordTokenHash: String,
+    resetPasswordExpiresAt: Date,
     address: String,
     phone: String,
     gender: {
@@ -93,6 +100,10 @@ export const userSchema = new Schema<IUser>(
       lat: { type: Number },
       lng: { type: Number },
     },
+    geo: {
+      type: { type: String, enum: ["Point"] },
+      coordinates: { type: [Number] },
+    },
     blockedAt: Date,
     notificationEnabled: { type: Boolean, default: true },
     lastSeen: { type: Date },
@@ -106,6 +117,8 @@ export const userSchema = new Schema<IUser>(
         delete ret.password;
         delete ret.confirmEmailOTP;
         delete ret.resetPasswordOTP;
+        delete ret.resetPasswordTokenHash;
+        delete ret.resetPasswordExpiresAt;
         return ret;
       },
     },
@@ -121,6 +134,26 @@ userSchema
   .get(function (this: IUser) {
     return `${this.firstName} ${this.lastName}`;
   });
+
+// النقطة الجغرافية بتتبني من location لو مش مبعوتة
+userSchema.pre("validate", function () {
+  const coordinates = this.geo?.coordinates;
+  const location = this.location;
+  const hasCoordinates =
+    location !== undefined &&
+    typeof location.lat === "number" &&
+    typeof location.lng === "number";
+
+  if (hasCoordinates && location && (!coordinates || coordinates.length !== 2)) {
+    this.geo = {
+      type: "Point",
+      coordinates: [location.lng, location.lat],
+    };
+  }
+});
+
+// فهرس البحث الجغرافي للجمعيات
+userSchema.index({ geo: "2dsphere" });
 
 userSchema.pre("validate", function () {
   this.email = this.email.toLowerCase().trim();

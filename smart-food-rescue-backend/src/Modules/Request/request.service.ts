@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { parsePagination } from "../../Utils/pagination";
 import {
   ICreateRequestDTO,
   IRejectRequestDTO,
@@ -6,6 +7,7 @@ import {
 } from "./request.dto";
 import {
   BadRequestsExceptions,
+  ConflictExceptions,
   ForbiddenExceptions,
   NotFoundExceptions,
 } from "../../Utils/response/error.response";
@@ -22,6 +24,15 @@ import { Types } from "mongoose";
 
 const donationFields =
   "title quantityKg category pickupAddress location expiresAt status images";
+
+// الطلب المفتوح بس هو اللي بياخد openKey، ولما يتقفل بيتشال
+const openKeyOf = (donationId: string, charityId: Types.ObjectId): string =>
+  `${donationId}:${charityId.toString()}`;
+
+const isDuplicateKeyError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  (error as { code?: number }).code === 11000;
 
 const assertParticipant = ({
   request,
@@ -94,11 +105,13 @@ class RequestService {
     if (existing)
       throw new BadRequestsExceptions("You already have an open request");
 
+    // الفهرس الفريد على openKey هو اللي بيمنع طلبين متزامنين، مش الفحص اللي فوق
     const request = await RequestModel.create({
       donationId,
       charityId: req.user!._id,
       donorId: donation.createdBy,
       status: RequestStatusEnum.Pending,
+      openKey: openKeyOf(donationId, req.user!._id),
       ...(note && { note }),
       timeline: [
         {
@@ -108,6 +121,12 @@ class RequestService {
           ...(note && { note }),
         },
       ],
+    }).catch((error: unknown) => {
+      if (isDuplicateKeyError(error))
+        throw new ConflictExceptions(
+          "You already have an open request for this donation",
+        );
+      throw error;
     });
 
     notificationEvents.emit("requestNew", {
@@ -127,8 +146,7 @@ class RequestService {
 
   listMyRequests = async (req: Request, res: Response): Promise<Response> => {
     const query = req.query as unknown as Record<string, string | undefined>;
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const { page, limit } = parsePagination(query);
 
     const filter: Record<string, unknown> = {
       charityId: req.user!._id,
@@ -161,8 +179,7 @@ class RequestService {
     res: Response,
   ): Promise<Response> => {
     const query = req.query as unknown as Record<string, string | undefined>;
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const { page, limit } = parsePagination(query);
 
     const filter: Record<string, unknown> = {
       donorId: req.user!._id,
@@ -310,6 +327,7 @@ class RequestService {
             note: "Another charity was selected",
           },
         },
+        $unset: { openKey: 1 },
       },
     );
 
@@ -343,8 +361,9 @@ class RequestService {
     if (request.status !== RequestStatusEnum.Pending)
       throw new BadRequestsExceptions("Request is not pending");
 
-    const updated = await RequestModel.findByIdAndUpdate(
-      requestId,
+    // شرط الحالة جوه أمر التحديث: لو اتغيرت في نفس اللحظة مفيش كتابة
+    const updated = await RequestModel.findOneAndUpdate(
+      { _id: requestId, status: RequestStatusEnum.Pending },
       {
         status: RequestStatusEnum.Rejected,
         ...(reason && { rejectionReason: reason }),
@@ -356,9 +375,13 @@ class RequestService {
             ...(reason && { note: reason }),
           },
         },
+        $unset: { openKey: 1 },
       },
       { new: true },
     );
+
+    if (!updated)
+      throw new BadRequestsExceptions("Request is not pending anymore");
 
     const donation = await DonationModel.findById(request.donationId);
 
@@ -393,8 +416,8 @@ class RequestService {
     if (request.status !== RequestStatusEnum.Accepted)
       throw new BadRequestsExceptions("Request must be accepted first");
 
-    const updated = await RequestModel.findByIdAndUpdate(
-      requestId,
+    const updated = await RequestModel.findOneAndUpdate(
+      { _id: requestId, status: RequestStatusEnum.Accepted },
       {
         status: RequestStatusEnum.PickedUp,
         $push: {
@@ -407,6 +430,9 @@ class RequestService {
       },
       { new: true },
     );
+
+    if (!updated)
+      throw new BadRequestsExceptions("Request must be accepted first");
 
     const donation = await DonationModel.findById(request.donationId);
 
@@ -443,8 +469,8 @@ class RequestService {
 
     const now = new Date();
 
-    const updated = await RequestModel.findByIdAndUpdate(
-      requestId,
+    const updated = await RequestModel.findOneAndUpdate(
+      { _id: requestId, status: RequestStatusEnum.PickedUp },
       {
         status: RequestStatusEnum.Delivered,
         $push: {
@@ -454,12 +480,21 @@ class RequestService {
             by: req.user!._id,
           },
         },
+        $unset: { openKey: 1 },
       },
       { new: true },
     );
 
-    const donation = await DonationModel.findByIdAndUpdate(
-      request.donationId,
+    if (!updated)
+      throw new BadRequestsExceptions("Request must be picked up first");
+
+    // التبرع بيتقفل بس لو لسه محجوز لنفس الجمعية
+    const donation = await DonationModel.findOneAndUpdate(
+      {
+        _id: request.donationId,
+        status: DonationStatusEnum.Reserved,
+        acceptedBy: request.charityId,
+      },
       {
         $set: {
           status: DonationStatusEnum.Completed,
@@ -468,6 +503,11 @@ class RequestService {
       },
       { new: true },
     );
+
+    if (!donation)
+      console.error(
+        `deliver: donation ${request.donationId.toString()} was not Reserved for charity ${request.charityId.toString()}`,
+      );
 
     if (donation) {
       notificationEvents.emit("requestDelivered", {
@@ -506,8 +546,13 @@ class RequestService {
     )
       throw new BadRequestsExceptions("This request cannot be cancelled");
 
-    const updated = await RequestModel.findByIdAndUpdate(
-      requestId,
+    const updated = await RequestModel.findOneAndUpdate(
+      {
+        _id: requestId,
+        status: {
+          $in: [RequestStatusEnum.Pending, RequestStatusEnum.Accepted],
+        },
+      },
       {
         status: RequestStatusEnum.Cancelled,
         $push: {
@@ -517,9 +562,15 @@ class RequestService {
             by: req.user!._id,
           },
         },
+        $unset: { openKey: 1 },
       },
       { new: true },
     );
+
+    if (!updated)
+      throw new BadRequestsExceptions(
+        "This request cannot be cancelled anymore",
+      );
 
     // لو التبرع كان محجوز للجمعية دي يرجع متاح تاني
     await DonationModel.updateOne(

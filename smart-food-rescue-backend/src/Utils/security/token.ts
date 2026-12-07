@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { JwtPayload, Secret, sign, SignOptions, verify } from "jsonwebtoken";
 import { HUserDocument, UserModel } from "../../DB/Models/user.model";
 import { RoleEnum } from "../enums/user.enum";
@@ -15,6 +16,8 @@ export enum TokenTypeEnum {
 export interface ITokenPayload extends JwtPayload {
   _id: string;
   role: RoleEnum;
+  // رقم الجلسة، بيبقى في الـ refresh token بس
+  sid?: string;
 }
 
 export const generateToken = ({
@@ -52,41 +55,39 @@ const getSignature = (type: TokenTypeEnum, role: RoleEnum): string => {
 
 const allRoles: RoleEnum[] = [RoleEnum.Admin, RoleEnum.Charity, RoleEnum.Donor];
 
-export const createLoginCredentials = (
-  user: HUserDocument,
-): { accessToken: string; refreshToken: string } => {
-  const payload = { _id: user._id.toString(), role: user.role };
-
-  const accessToken = generateToken({
-    payload,
+export const createAccessToken = (user: HUserDocument): string =>
+  generateToken({
+    payload: { _id: user._id.toString(), role: user.role },
     secret: getSignature(TokenTypeEnum.Access, user.role),
     options: { expiresIn: env.ACCESS_TOKEN_EXPIRES_IN },
   });
 
-  const refreshToken = generateToken({
-    payload,
+// الـ refresh token مربوط بجلسة، عشان نقدر نلغيه وندوّره
+export const createRefreshToken = (
+  user: HUserDocument,
+  sessionId: string,
+): string =>
+  generateToken({
+    // jti بيخلي كل توكن مختلف عن اللي قبله حتى لو اتولدوا في نفس الثانية
+    payload: {
+      _id: user._id.toString(),
+      role: user.role,
+      sid: sessionId,
+      jti: randomUUID(),
+    },
     secret: getSignature(TokenTypeEnum.Refresh, user.role),
     options: { expiresIn: env.REFRESH_TOKEN_EXPIRES_IN },
   });
 
-  return { accessToken, refreshToken };
-};
-
-export const decodeToken = async ({
-  authorization,
+export const decodeTokenValue = async ({
+  token,
   tokenType = TokenTypeEnum.Access,
 }: {
-  authorization: string | undefined;
+  token: string | undefined;
   tokenType?: TokenTypeEnum;
 }): Promise<{ user: HUserDocument; decoded: ITokenPayload }> => {
-  if (!authorization) {
-    throw new UnauthorizedExceptions("missing authorization header");
-  }
-
-  const [bearer, token] = authorization.split(" ");
-
-  if (bearer !== "Bearer" || !token) {
-    throw new UnauthorizedExceptions("invalid authorization format");
+  if (!token) {
+    throw new UnauthorizedExceptions("missing access token");
   }
 
   let decoded: ITokenPayload | undefined;
@@ -114,4 +115,24 @@ export const decodeToken = async ({
   }
 
   return { user, decoded };
+};
+
+export const decodeToken = async ({
+  authorization,
+  tokenType = TokenTypeEnum.Access,
+}: {
+  authorization: string | undefined;
+  tokenType?: TokenTypeEnum;
+}): Promise<{ user: HUserDocument; decoded: ITokenPayload }> => {
+  if (!authorization) {
+    throw new UnauthorizedExceptions("missing authorization header");
+  }
+
+  const [bearer, token] = authorization.split(" ");
+
+  if (bearer !== "Bearer" || !token) {
+    throw new UnauthorizedExceptions("invalid authorization format");
+  }
+
+  return decodeTokenValue({ token, tokenType });
 };

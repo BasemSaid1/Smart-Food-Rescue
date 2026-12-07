@@ -75,3 +75,32 @@ export const signupSchema = {
       }
     }),
 };
+
+export const forgotPasswordSchema = {
+  body: z.strictObject({
+    email: z.email({ error: "Invalid Email Address" }),
+  }),
+};
+
+export const resetPasswordSchema = {
+  body: z
+    .strictObject({
+      token: z
+        .string({ error: "Reset token must be Required" })
+        .regex(/^[0-9a-f]{64}$/, { error: "Invalid reset token" }),
+      password: passwordSchema,
+      confirmPassword: z
+        .string({ error: "confirmPassword must be Required" })
+        .min(8, { error: "confirmPassword must be at least 8 characters" })
+        .max(64, { error: "confirmPassword must be at most 64 characters" }),
+    })
+    .superRefine((data, ctx) => {
+      if (data.confirmPassword !== data.password) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["confirmPassword"],
+          message: "password missmatch",
+        });
+      }
+    }),
+};

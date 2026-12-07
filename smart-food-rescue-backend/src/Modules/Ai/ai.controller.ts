@@ -7,9 +7,10 @@ import {
   authorization,
 } from "../../Middlewares/authentication.middleware";
 import { RoleEnum } from "../../Utils/enums/user.enum";
+import { aiLimiter } from "../../Utils/rate-limit/limiters";
 
 const router = Router();
-router.use(authentication());
+router.use(authentication(), aiLimiter);
 
 router.post(
   "/classify",

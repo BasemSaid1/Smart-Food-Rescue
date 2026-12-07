@@ -19,6 +19,7 @@ import {
   userController,
 } from "./Modules";
 import connectDB from "./DB/connection";
+import { csrfProtection } from "./Middlewares/csrf.middleware";
 
 const limiter: RateLimitRequestHandler = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -42,6 +43,8 @@ export const bootstrap = async (): Promise<void> => {
   );
   app.use(cors(corsOptions), limiter);
   app.use(express.json());
+  // حماية CSRF للطلبات اللي بتستخدم كوكيز
+  app.use(csrfProtection);
   app.use("/uploads", express.static(resolve("./uploads")));
 
   await connectDB();

@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { parsePagination } from "../../Utils/pagination";
 import {
   ICreateDonationDTO,
   IDonationIdParamsDTO,
@@ -131,8 +132,7 @@ class DonationService {
 
   listDonations = async (req: Request, res: Response): Promise<Response> => {
     const query = req.query as unknown as Record<string, string | undefined>;
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const { page, limit } = parsePagination(query);
 
     await expireOldDonations();
 
@@ -232,8 +232,7 @@ class DonationService {
 
   myDonations = async (req: Request, res: Response): Promise<Response> => {
     const query = req.query as unknown as Record<string, string | undefined>;
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const { page, limit } = parsePagination(query);
 
     await expireOldDonations();
 
@@ -281,6 +280,37 @@ class DonationService {
         "Only available donations can be updated",
       );
 
+    // تعديل حاجة بتأثر على المطابقة ممنوع طول ما فيه طلب مفتوح على التبرع،
+    // عشان الجمعية تكون قررت على أساس بيانات ثابتة
+    const MATERIAL_FIELDS = new Set([
+      "category",
+      "quantityKg",
+      "preparedAt",
+      "storageType",
+      "availableFrom",
+      "expiresAt",
+      "lat",
+      "lng",
+    ]);
+
+    if (Object.keys(body).some((field) => MATERIAL_FIELDS.has(field))) {
+      const openRequests = await RequestModel.countDocuments({
+        donationId: donation._id,
+        status: {
+          $in: [
+            RequestStatusEnum.Pending,
+            RequestStatusEnum.Accepted,
+            RequestStatusEnum.PickedUp,
+          ],
+        },
+      });
+
+      if (openRequests > 0)
+        throw new BadRequestsExceptions(
+          "This donation has open requests. Reject or cancel them before changing the quantity, category, dates, storage type or location",
+        );
+    }
+
     const { lat, lng, ...rest } = body;
 
     const updated = await DonationModel.findByIdAndUpdate(
@@ -323,13 +353,17 @@ class DonationService {
     const activeRequest = await RequestModel.findOne({
       donationId,
       status: {
-        $in: [RequestStatusEnum.Accepted, RequestStatusEnum.PickedUp],
+        $in: [
+          RequestStatusEnum.Pending,
+          RequestStatusEnum.Accepted,
+          RequestStatusEnum.PickedUp,
+        ],
       },
     });
 
     if (activeRequest)
       throw new BadRequestsExceptions(
-        "Cannot delete a donation with an active request",
+        "Cannot delete a donation with an open request",
       );
 
     await DonationModel.updateOne(

@@ -1,7 +1,12 @@
 import { Request, Response } from "express";
+import { parsePagination } from "../../Utils/pagination";
 import { IUserIdParamsDTO, IVerifyCharityDTO } from "./admin.dto";
 import { NotFoundExceptions } from "../../Utils/response/error.response";
 import { UserModel } from "../../DB/Models/user.model";
+import {
+  newResetToken,
+  revokeAllSessionsForUser,
+} from "../../Utils/security/session";
 import { DonationModel } from "../../DB/Models/donation.model";
 import { RequestModel } from "../../DB/Models/request.model";
 import { RoleEnum, VerificationStatusEnum } from "../../Utils/enums/user.enum";
@@ -120,8 +125,7 @@ class AdminService {
 
   listUsers = async (req: Request, res: Response): Promise<Response> => {
     const query = req.query as unknown as Record<string, string | undefined>;
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const { page, limit } = parsePagination(query);
 
     const filter: Record<string, unknown> = {
       ...(query.role && { role: query.role }),
@@ -227,8 +231,7 @@ class AdminService {
 
   listDonations = async (req: Request, res: Response): Promise<Response> => {
     const query = req.query as unknown as Record<string, string | undefined>;
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const { page, limit } = parsePagination(query);
 
     const filter: Record<string, unknown> = {
       freezedAt: { $exists: false },
@@ -254,10 +257,46 @@ class AdminService {
     });
   };
 
+  // الأدمن يقدر يعمل توكن استعادة باسورد لأي مستخدم من غير إيميل
+  issuePasswordReset = async (
+    req: Request,
+    res: Response,
+  ): Promise<Response> => {
+    const { userId }: IUserIdParamsDTO = req.params as {
+      userId: string;
+    };
+
+    const user = await UserModel.findById(userId).select("email blockedAt");
+
+    if (!user) throw new NotFoundExceptions("User Not Found");
+
+    const { token, hash } = newResetToken();
+
+    await UserModel.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          resetPasswordTokenHash: hash,
+          resetPasswordExpiresAt: new Date(Date.now() + 30 * 60 * 1000),
+        },
+      },
+    );
+
+    await revokeAllSessionsForUser(user._id);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Password reset token generated",
+      data: {
+        resetToken: token,
+        expiresInMinutes: 30,
+      },
+    });
+  };
+
   listRequests = async (req: Request, res: Response): Promise<Response> => {
     const query = req.query as unknown as Record<string, string | undefined>;
-    const page = Number(query.page) || 1;
-    const limit = Number(query.limit) || 20;
+    const { page, limit } = parsePagination(query);
 
     const filter: Record<string, unknown> = {
       ...(query.status && { status: query.status }),

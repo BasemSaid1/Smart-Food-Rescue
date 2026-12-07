@@ -20,7 +20,11 @@ import {
   rankDonations,
 } from "../../Utils/ai/rules";
 import { hoursLeftFromNow, SAFETY_LIMIT_NOTE } from "../../Utils/constants/safety";
-import { findDonationCandidates } from "../../Utils/geo/nearby";
+import {
+  findCharityCandidates,
+  findDonationCandidates,
+} from "../../Utils/geo/nearby";
+import { takeGeminiBudget } from "../../Utils/ai/budget";
 
 const CATEGORY_VALUES = Object.values(FoodCategoryEnum);
 
@@ -195,19 +199,24 @@ class AiService {
 
     if (!donation) throw new NotFoundExceptions("Donation Not Found");
 
-    const charities = await UserModel.find({
-      role: RoleEnum.Charity,
-      blockedAt: { $exists: false },
-      verificationStatus: VerificationStatusEnum.Approved,
-    })
-      .select(
-        "firstName lastName organizationName location capacityKg acceptedCategories address",
-      )
-      .lean();
+    // أقرب 100 جمعية بتقبل النوع ده، بدل ما نحمّل كل الجمعيات الموثقة.
+    // وبنضيف عينة صغيرة من اللي مش بتقبل النوع عشان السبب يفضل ظاهر للمتبرع
+    const [charities, categoryMismatch] = await Promise.all([
+      findCharityCandidates({
+        near: donation.location,
+        category: donation.category,
+        limit: 100,
+      }),
+      findCharityCandidates({
+        near: donation.location,
+        excludeCategory: donation.category,
+        limit: 25,
+      }),
+    ]);
 
     const { ranked: baseline, rejected } = rankCharities({
       donation,
-      charities,
+      charities: [...charities, ...categoryMismatch],
     });
 
     let source: "rules" | "gemini" = "rules";
@@ -218,7 +227,11 @@ class AiService {
       source: "unavailable",
     };
 
-    if (isGeminiConfigured() && baseline.length > 0) {
+    if (
+      isGeminiConfigured() &&
+      baseline.length > 0 &&
+      takeGeminiBudget(req.user!._id.toString())
+    ) {
       const hoursLeft = hoursLeftFromNow(donation.expiresAt);
 
       const prompt = [
@@ -318,7 +331,11 @@ class AiService {
     let source: "rules" | "gemini" = "rules";
     let items = baseline;
 
-    if (isGeminiConfigured() && baseline.length > 0) {
+    if (
+      isGeminiConfigured() &&
+      baseline.length > 0 &&
+      takeGeminiBudget(req.user!._id.toString())
+    ) {
       const prompt = [
         "You help a charity choose food donations. The rule engine already ranked them; do not change the ranking and do not drop anyone.",
         `Answer with JSON only: {"reasons":[{"id":"<donation id>","reason":"max 15 words"}]}`,

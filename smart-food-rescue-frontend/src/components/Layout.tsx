@@ -24,7 +24,7 @@ const links: Record<Role, Array<{ to: string; label: string }>> = {
 };
 
 export const Layout = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshProfile } = useAuth();
   const navigate = useNavigate();
 
   if (!user) return null;
@@ -96,6 +96,13 @@ export const Layout = () => {
                 locked until the admin approves the account.
                 {user.verificationNote ? ` Note: ${user.verificationNote}` : ""}
               </p>
+              <button
+                type="button"
+                className="mt-2 text-xs font-medium underline"
+                onClick={() => void refreshProfile()}
+              >
+                Check status again
+              </button>
             </div>
           ) : null}
           <Outlet />

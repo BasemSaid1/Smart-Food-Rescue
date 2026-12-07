@@ -34,3 +34,30 @@ export const env = {
 };
 
 export type Env = typeof env;
+
+// لازم القيم دي تكون موجودة، وإلا السيرفر مابيشتغلش بقيم ناقصة
+const REQUIRED_KEYS: Array<keyof Env> = [
+  "MONGO_URI",
+  "ACCESS_DONOR_SIGNATURE",
+  "ACCESS_CHARITY_SIGNATURE",
+  "ACCESS_ADMIN_SIGNATURE",
+  "REFRESH_DONOR_SIGNATURE",
+  "REFRESH_CHARITY_SIGNATURE",
+  "REFRESH_ADMIN_SIGNATURE",
+  "WHITELIST",
+];
+
+export const assertEnv = (): void => {
+  const missing = REQUIRED_KEYS.filter((key) => !env[key]);
+
+  if (missing.length > 0)
+    throw new Error(
+      `Missing required values in Config/dev.env: ${missing.join(", ")}. Copy Config/dev.env.example and fill them.`,
+    );
+
+  if (!Number.isFinite(env.ACCESS_TOKEN_EXPIRES_IN) || env.ACCESS_TOKEN_EXPIRES_IN <= 0)
+    throw new Error("ACCESS_TOKEN_EXPIRES_IN must be a positive number of seconds");
+
+  if (!Number.isFinite(env.REFRESH_TOKEN_EXPIRES_IN) || env.REFRESH_TOKEN_EXPIRES_IN <= 0)
+    throw new Error("REFRESH_TOKEN_EXPIRES_IN must be a positive number of seconds");
+};

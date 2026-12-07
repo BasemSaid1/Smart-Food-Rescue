@@ -5,7 +5,7 @@ import { errorMessage } from "../lib/api";
 import { ErrorBox } from "../components/Spinner";
 
 export const Login = () => {
-  const { login } = useAuth();
+  const { login, sessionExpired } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -49,6 +49,9 @@ export const Login = () => {
         <form onSubmit={submit} className="card space-y-4">
           <h2 className="text-base font-semibold">Sign in</h2>
           {error ? <ErrorBox message={error} /> : null}
+          {!error && sessionExpired ? (
+            <ErrorBox message="Your session expired, please sign in again" />
+          ) : null}
 
           <div>
             <label className="label" htmlFor="email">

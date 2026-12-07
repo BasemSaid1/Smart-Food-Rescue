@@ -1,7 +1,12 @@
 import { Types } from "mongoose";
 import { DonationModel } from "../../DB/Models/donation.model";
-import { DonationStatusEnum } from "../enums/donation.enum";
-import { FoodCategoryEnum, StorageTypeEnum } from "../enums/donation.enum";
+import { UserModel } from "../../DB/Models/user.model";
+import { RoleEnum, VerificationStatusEnum } from "../enums/user.enum";
+import {
+  DonationStatusEnum,
+  FoodCategoryEnum,
+  StorageTypeEnum,
+} from "../enums/donation.enum";
 
 export interface INearPoint {
   lat: number;
@@ -24,15 +29,39 @@ export interface IDonationCandidate {
   geoDistanceMeters?: number;
 }
 
+export interface ICharityCandidate {
+  _id: Types.ObjectId;
+  firstName: string;
+  lastName: string;
+  organizationName?: string;
+  address?: string;
+  location?: { lat: number; lng: number };
+  capacityKg?: number;
+  acceptedCategories?: FoodCategoryEnum[];
+  geoDistanceMeters?: number;
+}
+
+const hasPoint = (point: INearPoint | undefined): point is INearPoint =>
+  point !== undefined &&
+  Number.isFinite(point.lat) &&
+  Number.isFinite(point.lng);
+
+const DEFAULT_RADIUS_KM = 15;
+const MAX_RADIUS_KM = 200;
+
 // قايمة التبرعات المرشحة للجمعية.
-// لو الجمعية عندها موقع بنستخدم $geoNear (فهرس 2dsphere) عشان نجيب الأقرب،
-// وبنحتفظ بالمسافة بالمتر للعرض. الحساب النهائي للدرجة بيفضل Haversine.
+// بنبدأ بنطاق صغير، ولو النتائج أقل من الحد الأدنى بنوسّع النطاق تدريجيًا
+// بدل ما نقص على رقم ثابت. الحساب النهائي للدرجة بيفضل Haversine.
 export const findDonationCandidates = async ({
   near,
-  limit = 50,
+  radiusKm = DEFAULT_RADIUS_KM,
+  limit = 100,
+  minCandidates = 10,
 }: {
   near?: INearPoint | undefined;
+  radiusKm?: number;
   limit?: number;
+  minCandidates?: number;
 }): Promise<IDonationCandidate[]> => {
   const now = new Date();
 
@@ -44,12 +73,7 @@ export const findDonationCandidates = async ({
     expiresAt: { $gt: now },
   };
 
-  const hasPoint =
-    near !== undefined &&
-    Number.isFinite(near.lat) &&
-    Number.isFinite(near.lng);
-
-  if (!hasPoint || near === undefined) {
+  if (!hasPoint(near)) {
     const rows = await DonationModel.find(query)
       .sort({ expiresAt: 1 })
       .limit(limit)
@@ -58,7 +82,63 @@ export const findDonationCandidates = async ({
     return rows as unknown as IDonationCandidate[];
   }
 
-  const rows = await DonationModel.aggregate([
+  const geoQuery = async (maxDistanceKm: number) =>
+    (await DonationModel.aggregate([
+      {
+        $geoNear: {
+          near: { type: "Point", coordinates: [near.lng, near.lat] },
+          distanceField: "geoDistanceMeters",
+          spherical: true,
+          query,
+          maxDistance: maxDistanceKm * 1000,
+        },
+      },
+      { $limit: limit },
+    ])) as unknown as IDonationCandidate[];
+
+  let radius = radiusKm;
+  let rows = await geoQuery(radius);
+
+  while (rows.length < minCandidates && radius < MAX_RADIUS_KM) {
+    radius = Math.min(radius * 3, MAX_RADIUS_KM);
+    rows = await geoQuery(radius);
+  }
+
+  return rows;
+};
+
+// الجمعيات المرشحة لتبرع: مفلترة بالنوع المقبول ومحدودة برقم،
+// والترتيب من الأقرب لو موقع التبرع معروف
+export const findCharityCandidates = async ({
+  near,
+  category,
+  excludeCategory,
+  limit = 100,
+}: {
+  near?: INearPoint | undefined;
+  category?: FoodCategoryEnum;
+  excludeCategory?: FoodCategoryEnum;
+  limit?: number;
+}): Promise<ICharityCandidate[]> => {
+  const query = {
+    role: RoleEnum.Charity,
+    blockedAt: { $exists: false },
+    verificationStatus: VerificationStatusEnum.Approved,
+    ...(category ? { acceptedCategories: category } : {}),
+    ...(excludeCategory
+      ? { acceptedCategories: { $ne: excludeCategory } }
+      : {}),
+  };
+
+  const fields =
+    "firstName lastName organizationName location capacityKg acceptedCategories address";
+
+  if (!hasPoint(near)) {
+    const rows = await UserModel.find(query).select(fields).limit(limit).lean();
+    return rows as unknown as ICharityCandidate[];
+  }
+
+  const rows = (await UserModel.aggregate([
     {
       $geoNear: {
         near: { type: "Point", coordinates: [near.lng, near.lat] },
@@ -68,7 +148,28 @@ export const findDonationCandidates = async ({
       },
     },
     { $limit: limit },
-  ]);
+    {
+      $project: {
+        firstName: 1,
+        lastName: 1,
+        organizationName: 1,
+        location: 1,
+        capacityKg: 1,
+        acceptedCategories: 1,
+        address: 1,
+        geoDistanceMeters: 1,
+      },
+    },
+  ])) as unknown as ICharityCandidate[];
 
-  return rows as unknown as IDonationCandidate[];
+  // حسابات قديمة من غير geo: منرجعش فاضي، بنكمل بالاستعلام العادي
+  if (rows.length === 0) {
+    const fallback = await UserModel.find(query)
+      .select(fields)
+      .limit(limit)
+      .lean();
+    return fallback as unknown as ICharityCandidate[];
+  }
+
+  return rows;
 };

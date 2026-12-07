@@ -37,6 +37,12 @@ router.patch(
   adminService.verifyCharity,
 );
 
+router.post(
+  "/users/:userId/reset-password",
+  validation(validators.userIdParamsSchema),
+  adminService.issuePasswordReset,
+);
+
 router.get(
   "/donations",
   validation(validators.listAdminDonationsSchema),

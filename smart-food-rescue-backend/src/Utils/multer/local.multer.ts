@@ -17,6 +17,15 @@ export const fileValidation = {
 
 export const uploadDir = resolve("./uploads");
 
+// حدود الرفع المستخدمة في المسارات، في مكان واحد عشان تتختبر وتتغير بأمان
+export const uploadLimits = {
+  donationImages: {
+    mimetypes: fileValidation.images,
+    maxSizeMB: 5,
+    maxFiles: 3,
+  },
+} as const;
+
 export const localFileUpload = ({
   validation = fileValidation.images,
   maxSizeMB = 5,

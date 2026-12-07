@@ -7,8 +7,8 @@ import {
   authorization,
 } from "../../Middlewares/authentication.middleware";
 import {
-  fileValidation,
   localFileUpload,
+  uploadLimits,
 } from "../../Utils/multer/local.multer";
 import { RoleEnum } from "../../Utils/enums/user.enum";
 
@@ -19,9 +19,10 @@ router.post(
   "/",
   authorization(RoleEnum.Donor),
   localFileUpload({
-    validation: fileValidation.images,
+    validation: uploadLimits.donationImages.mimetypes,
+    maxSizeMB: uploadLimits.donationImages.maxSizeMB,
     folder: "donations",
-  }).array("images", 3),
+  }).array("images", uploadLimits.donationImages.maxFiles),
   validation(validators.createDonationSchema),
   donationService.createDonation,
 );

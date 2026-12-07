@@ -1,15 +1,54 @@
 import { Request, Response } from "express";
-import { ILoginDTO, ISignupDTO } from "./auth.dto";
+import {
+  IForgotPasswordDTO,
+  ILoginDTO,
+  IResetPasswordDTO,
+  ISignupDTO,
+} from "./auth.dto";
 import { UserModel } from "../../DB/Models/user.model";
 import {
   BadRequestsExceptions,
   ConflictExceptions,
   NotFoundExceptions,
+  UnauthorizedExceptions,
 } from "../../Utils/response/error.response";
 import { compareHash } from "../../Utils/security/hash";
-import { createLoginCredentials } from "../../Utils/security/token";
+import { TokenTypeEnum, decodeTokenValue } from "../../Utils/security/token";
+import {
+  createSession,
+  hashToken,
+  newResetToken,
+  revokeAllSessionsForUser,
+  revokeSession,
+  rotateSession,
+} from "../../Utils/security/session";
+import {
+  REFRESH_COOKIE,
+  clearAuthCookies,
+  parseCookies,
+  setAuthCookies,
+} from "../../Utils/security/cookies";
 import { RoleEnum, VerificationStatusEnum } from "../../Utils/enums/user.enum";
 import { FoodCategoryEnum } from "../../Utils/enums/donation.enum";
+import { env } from "../../Config/config.service";
+
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+
+// التوكن ممكن ييجي من الكوكي أو من البودي أو من الهيدر
+const readRefreshToken = (req: Request): string | undefined => {
+  const cookies = parseCookies(req.headers.cookie);
+  const fromCookie = cookies[REFRESH_COOKIE];
+  if (fromCookie) return fromCookie;
+
+  const fromBody = (req.body as { refreshToken?: string } | undefined)
+    ?.refreshToken;
+  if (fromBody) return fromBody;
+
+  const header = req.headers.authorization;
+  if (header?.startsWith("Bearer ")) return header.slice(7);
+
+  return undefined;
+};
 
 class AuthService {
   constructor() {}
@@ -62,7 +101,7 @@ class AuthService {
 
     return res.status(201).json({
       status: "success",
-      message: "Account Created Successfully, check your email for the OTP",
+      message: "Account Created Successfully",
       data: {
         user: {
           _id: user!._id,
@@ -87,9 +126,46 @@ class AuthService {
     if (!(await compareHash(password, user.password)))
       throw new BadRequestsExceptions("Invalid password");
 
-    const credentials = createLoginCredentials(user);
+    // جلسة جديدة، والتوكنز بتتحط في كوكيز HttpOnly وكمان بترجع في الرد
+    // عشان السكربتات والـ curl تفضل شغالة بـ Bearer
+    const credentials = await createSession({ user, req });
+    setAuthCookies(res, credentials);
 
     await UserModel.updateOne({ _id: user._id }, { lastSeen: new Date() });
+
+    return res.status(200).json({
+      status: "success",
+      message: "Done",
+      data: {
+        credentials: {
+          accessToken: credentials.accessToken,
+          refreshToken: credentials.refreshToken,
+        },
+        user,
+      },
+    });
+  };
+
+  refreshToken = async (req: Request, res: Response): Promise<Response> => {
+    const token = readRefreshToken(req);
+
+    if (!token) throw new UnauthorizedExceptions("missing refresh token");
+
+    const { user, decoded } = await decodeTokenValue({
+      token,
+      tokenType: TokenTypeEnum.Refresh,
+    });
+
+    if (!decoded.sid)
+      throw new UnauthorizedExceptions("Session expired, please sign in again");
+
+    const credentials = await rotateSession({
+      user,
+      sessionId: decoded.sid,
+      presentedToken: token,
+    });
+
+    setAuthCookies(res, credentials);
 
     return res.status(200).json({
       status: "success",
@@ -98,13 +174,101 @@ class AuthService {
     });
   };
 
-  refreshToken = async (req: Request, res: Response): Promise<Response> => {
-    const credentials = createLoginCredentials(req.user!);
+  logout = async (req: Request, res: Response): Promise<Response> => {
+    const token = readRefreshToken(req);
+
+    if (token) {
+      try {
+        const { decoded } = await decodeTokenValue({
+          token,
+          tokenType: TokenTypeEnum.Refresh,
+        });
+        if (decoded.sid) await revokeSession(decoded.sid);
+      } catch {
+        // التوكن منتهي أو غلط: بنكمل ونمسح الكوكيز برضه
+      }
+    }
+
+    clearAuthCookies(res);
 
     return res.status(200).json({
       status: "success",
-      message: "Done",
-      data: { credentials },
+      message: "Logged Out Successfully",
+      data: {},
+    });
+  };
+
+  forgotPassword = async (req: Request, res: Response): Promise<Response> => {
+    const { email }: IForgotPasswordDTO = req.body;
+
+    const user = await UserModel.findOne({ email }).select("email blockedAt");
+
+    let resetToken: string | undefined;
+
+    if (user && !user.blockedAt) {
+      const { token, hash } = newResetToken();
+
+      await UserModel.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            resetPasswordTokenHash: hash,
+            resetPasswordExpiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+          },
+        },
+      );
+
+      resetToken = token;
+
+      const frontend = (env.WHITELIST ?? "").split(",")[0]?.trim();
+      const base = frontend || "http://localhost:5173";
+      console.log(
+        `[resetPassword] link for ${email}: ${base}/reset-password?token=${token} (valid 30 minutes)`,
+      );
+    }
+
+    // نفس الرد سواء الإيميل موجود أو لا، عشان محدش يعرف مين مسجل
+    const data =
+      env.MODE === "PRODUCTION" || !resetToken ? {} : { resetToken };
+
+    return res.status(200).json({
+      status: "success",
+      message:
+        "If this email has an account, a password reset link has been generated",
+      data,
+    });
+  };
+
+  resetPassword = async (req: Request, res: Response): Promise<Response> => {
+    const { token, password }: IResetPasswordDTO = req.body;
+
+    const user = await UserModel.findOne({
+      resetPasswordTokenHash: hashToken(token),
+      resetPasswordExpiresAt: { $gt: new Date() },
+    });
+
+    if (!user)
+      throw new BadRequestsExceptions(
+        "This reset link is invalid or has expired",
+      );
+
+    // تحديث الباسورد بيمر على الهوك اللي بيعمل hash
+    user.password = password;
+    await user.save();
+
+    await UserModel.updateOne(
+      { _id: user._id },
+      { $unset: { resetPasswordTokenHash: 1, resetPasswordExpiresAt: 1 } },
+    );
+
+    // كل الجلسات القديمة بتتقفل بعد تغيير الباسورد
+    await revokeAllSessionsForUser(user._id);
+    clearAuthCookies(res);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Password Reset Successfully, please sign in again",
+      data: {},
     });
   };
 }
