@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { config } from "dotenv";
+import { isWeakSecret, minSecretLength } from "../Utils/security/weak-secret";
 
 config({ path: resolve("./Config/dev.env") });
 
@@ -55,9 +56,28 @@ export const assertEnv = (): void => {
       `Missing required values in Config/dev.env: ${missing.join(", ")}. Copy Config/dev.env.example and fill them.`,
     );
 
-  if (!Number.isFinite(env.ACCESS_TOKEN_EXPIRES_IN) || env.ACCESS_TOKEN_EXPIRES_IN <= 0)
-    throw new Error("ACCESS_TOKEN_EXPIRES_IN must be a positive number of seconds");
+  const secretKeys = REQUIRED_KEYS.filter((key) => key.endsWith("_SIGNATURE"));
+  const weak = secretKeys.filter((key) => isWeakSecret(env[key] as string));
 
-  if (!Number.isFinite(env.REFRESH_TOKEN_EXPIRES_IN) || env.REFRESH_TOKEN_EXPIRES_IN <= 0)
-    throw new Error("REFRESH_TOKEN_EXPIRES_IN must be a positive number of seconds");
+  if (weak.length > 0) {
+    const message = `Weak JWT secrets (need ${minSecretLength}+ random characters, not change_me): ${weak.join(", ")}`;
+    if (env.MODE === "PRODUCTION") throw new Error(message);
+    console.warn(`[config] ${message}`);
+  }
+
+  if (
+    !Number.isFinite(env.ACCESS_TOKEN_EXPIRES_IN) ||
+    env.ACCESS_TOKEN_EXPIRES_IN <= 0
+  )
+    throw new Error(
+      "ACCESS_TOKEN_EXPIRES_IN must be a positive number of seconds",
+    );
+
+  if (
+    !Number.isFinite(env.REFRESH_TOKEN_EXPIRES_IN) ||
+    env.REFRESH_TOKEN_EXPIRES_IN <= 0
+  )
+    throw new Error(
+      "REFRESH_TOKEN_EXPIRES_IN must be a positive number of seconds",
+    );
 };

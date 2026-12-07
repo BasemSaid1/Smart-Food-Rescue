@@ -31,7 +31,10 @@ export const IncomingRequests = () => {
   const act = async (requestId: string, action: "accept" | "reject") => {
     setError("");
     try {
-      await api(`/requests/${requestId}/${action}`, { method: "PATCH" });
+      await api(`/requests/${requestId}/${action}`, {
+        method: "PATCH",
+        body: {},
+      });
       await load();
     } catch (caught) {
       setError(errorMessage(caught));

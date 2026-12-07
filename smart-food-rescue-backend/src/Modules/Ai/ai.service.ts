@@ -19,7 +19,10 @@ import {
   rankCharities,
   rankDonations,
 } from "../../Utils/ai/rules";
-import { hoursLeftFromNow, SAFETY_LIMIT_NOTE } from "../../Utils/constants/safety";
+import {
+  hoursLeftFromNow,
+  SAFETY_LIMIT_NOTE,
+} from "../../Utils/constants/safety";
 import {
   findCharityCandidates,
   findDonationCandidates,
@@ -146,16 +149,15 @@ class AiService {
   constructor() {}
 
   // المتبرع: تصنيف وصف التبرع قبل النشر
-  classifyDonation = async (
-    req: Request,
-    res: Response,
-  ): Promise<Response> => {
+  classifyDonation = async (req: Request, res: Response): Promise<Response> => {
     const { title, description }: IClassifyDTO = req.body;
 
-    if (!isGeminiConfigured()) {
+    // نفس ميزانية الساعة لكل مستخدم المستخدمة في الترشيحات
+    if (!isGeminiConfigured() || !takeGeminiBudget(req.user!._id.toString())) {
       return res.status(200).json({
         status: "success",
-        message: "Gemini is not configured, keep your own category",
+        message:
+          "Gemini is not configured or the hourly limit is reached, keep your own category",
         data: {
           source: "unavailable",
           category: null,
@@ -256,13 +258,11 @@ class AiService {
             name: item.name,
             distanceKm: item.distanceKm,
             capacityKg:
-              charities.find(
-                (charity) => charity._id.toString() === item.id,
-              )?.capacityKg ?? null,
+              charities.find((charity) => charity._id.toString() === item.id)
+                ?.capacityKg ?? null,
             acceptedCategories:
-              charities.find(
-                (charity) => charity._id.toString() === item.id,
-              )?.acceptedCategories ?? [],
+              charities.find((charity) => charity._id.toString() === item.id)
+                ?.acceptedCategories ?? [],
             quantityKg: donation.quantityKg,
             hoursLeft,
             eligible: item.eligibility,

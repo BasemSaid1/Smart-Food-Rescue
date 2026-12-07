@@ -15,9 +15,7 @@ export const newResetToken = (): { token: string; hash: string } => {
   return { token, hash: hashToken(token) };
 };
 
-const clientInfo = (
-  req?: Request,
-): { userAgent?: string; ip?: string } => {
+const clientInfo = (req?: Request): { userAgent?: string; ip?: string } => {
   if (!req) return {};
   const userAgent = req.headers?.["user-agent"];
   return {
@@ -66,28 +64,17 @@ export const rotateSession = async ({
   sessionId: string;
   presentedToken: string;
 }): Promise<{ accessToken: string; refreshToken: string }> => {
-  const session = await SessionModel.findOne({
-    _id: sessionId,
-    userId: user._id,
-    revokedAt: { $exists: false },
-  });
+  const refreshToken = createRefreshToken(user, sessionId);
 
-  if (!session)
-    throw new UnauthorizedExceptions("Session expired, please sign in again");
-
-  // توكن مش مطابق = استخدام لتوكن قديم أو مسروق: نقفل الجلسة
-  if (session.refreshTokenHash !== hashToken(presentedToken)) {
-    await SessionModel.updateOne(
-      { _id: session._id },
-      { $set: { revokedAt: new Date() } },
-    );
-    throw new UnauthorizedExceptions("Session expired, please sign in again");
-  }
-
-  const refreshToken = createRefreshToken(user, session._id.toString());
-
-  await SessionModel.updateOne(
-    { _id: session._id },
+  // التدوير ذري: الشرط على الـ hash القديم جوه نفس أمر التحديث، فطلبين refresh
+  // في نفس اللحظة مايطلعوش توكنين صالحين من نفس الجلسة
+  const rotated = await SessionModel.findOneAndUpdate(
+    {
+      _id: sessionId,
+      userId: user._id,
+      revokedAt: { $exists: false },
+      refreshTokenHash: hashToken(presentedToken),
+    },
     {
       $set: {
         refreshTokenHash: hashToken(refreshToken),
@@ -96,6 +83,15 @@ export const rotateSession = async ({
       },
     },
   );
+
+  if (!rotated) {
+    // جلسة مقفولة، أو توكن قديم/مسروق اتستخدم تاني: بنقفل الجلسة
+    await SessionModel.updateOne(
+      { _id: sessionId, userId: user._id, revokedAt: { $exists: false } },
+      { $set: { revokedAt: new Date() } },
+    );
+    throw new UnauthorizedExceptions("Session expired, please sign in again");
+  }
 
   return { accessToken: createAccessToken(user), refreshToken };
 };

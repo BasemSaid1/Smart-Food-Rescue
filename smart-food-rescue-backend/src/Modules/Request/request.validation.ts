@@ -23,9 +23,12 @@ export const rejectRequestSchema = {
       .string({ error: "Request ID must be Required" })
       .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
   }),
-  body: z.strictObject({
-    reason: z.string().max(500).optional(),
-  }),
+  // الفرونت ممكن يبعت من غير body، فالـ body نفسه اختياري
+  body: z
+    .strictObject({
+      reason: z.string().max(500).optional(),
+    })
+    .optional(),
 };
 
 export const listRequestSchema = {

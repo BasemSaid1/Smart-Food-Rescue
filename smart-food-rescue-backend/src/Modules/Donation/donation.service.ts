@@ -27,6 +27,7 @@ import {
   SAFE_WINDOW_HOURS,
   SAFETY_LIMIT_NOTE,
 } from "../../Utils/constants/safety";
+import { escapeRegex } from "../../Utils/security/escape-regex";
 
 const creatorFields = "firstName lastName organizationName address phone role";
 
@@ -67,7 +68,8 @@ class DonationService {
       title,
       ...(description && { description }),
       category: category as FoodCategoryEnum,
-      categorySource: (categorySource as CategorySourceEnum | undefined) ??
+      categorySource:
+        (categorySource as CategorySourceEnum | undefined) ??
         CategorySourceEnum.Donor,
       ...(tags?.length && { tags }),
       quantityKg,
@@ -143,9 +145,9 @@ class DonationService {
       ...(query.storageType && { storageType: query.storageType }),
       ...(query.q && {
         $or: [
-          { title: { $regex: query.q, $options: "i" } },
-          { description: { $regex: query.q, $options: "i" } },
-          { pickupAddress: { $regex: query.q, $options: "i" } },
+          { title: { $regex: escapeRegex(query.q), $options: "i" } },
+          { description: { $regex: escapeRegex(query.q), $options: "i" } },
+          { pickupAddress: { $regex: escapeRegex(query.q), $options: "i" } },
         ],
       }),
       ...((query.minQuantity || query.maxQuantity) && {

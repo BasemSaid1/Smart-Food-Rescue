@@ -4,6 +4,7 @@ import { IUpdateProfileDTO, IUserIdParamsDTO } from "./user.dto";
 import { NotFoundExceptions } from "../../Utils/response/error.response";
 import { UserModel } from "../../DB/Models/user.model";
 import { RoleEnum } from "../../Utils/enums/user.enum";
+import { escapeRegex } from "../../Utils/security/escape-regex";
 
 class UserService {
   constructor() {}
@@ -27,9 +28,19 @@ class UserService {
   updateProfile = async (req: Request, res: Response): Promise<Response> => {
     const body: IUpdateProfileDTO = req.body;
 
+    // findByIdAndUpdate مابيشغّلش hooks الـ validate، فلازم نحدّث geo مع location
+    const { location, ...rest } = body;
+
     const user = await UserModel.findByIdAndUpdate(
       req.user!._id,
-      { ...body, $inc: { __v: 1 } },
+      {
+        ...rest,
+        ...(location && {
+          location,
+          geo: { type: "Point", coordinates: [location.lng, location.lat] },
+        }),
+        $inc: { __v: 1 },
+      },
       { new: true, runValidators: true },
     ).select("-password -confirmEmailOTP -resetPasswordOTP -__v");
 
@@ -52,8 +63,8 @@ class UserService {
       blockedAt: { $exists: false },
       ...(q && {
         $or: [
-          { organizationName: { $regex: q, $options: "i" } },
-          { address: { $regex: q, $options: "i" } },
+          { organizationName: { $regex: escapeRegex(q), $options: "i" } },
+          { address: { $regex: escapeRegex(q), $options: "i" } },
         ],
       }),
     };

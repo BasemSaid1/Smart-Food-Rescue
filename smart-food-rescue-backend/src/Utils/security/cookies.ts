@@ -53,7 +53,13 @@ export const parseCookies = (
     if (index === -1) return all;
     const name = part.slice(0, index).trim();
     const value = part.slice(index + 1).trim();
-    if (name) all[name] = decodeURIComponent(value);
+    if (!name) return all;
+    // كوكي بقيمة % غلط ماينفعش يوقّع الطلب بـ 500: بنستخدم القيمة زي ما هي
+    try {
+      all[name] = decodeURIComponent(value);
+    } catch {
+      all[name] = value;
+    }
     return all;
   }, {});
 };

@@ -95,6 +95,10 @@ export const updateDonationSchema = {
     })
     .refine((data) => Object.keys(data).length > 0, {
       message: "Nothing to update",
+    })
+    .refine((data) => (data.lat === undefined) === (data.lng === undefined), {
+      path: ["lat"],
+      message: "lat and lng must be sent together",
     }),
 };
 

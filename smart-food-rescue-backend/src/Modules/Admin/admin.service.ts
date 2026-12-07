@@ -15,6 +15,7 @@ import {
   RequestStatusEnum,
 } from "../../Utils/enums/donation.enum";
 import { toMeals } from "../../Utils/constants/impact";
+import { escapeRegex } from "../../Utils/security/escape-regex";
 
 const percentage = (part: number, total: number): number =>
   total === 0 ? 0 : Math.round((part / total) * 100);
@@ -131,10 +132,10 @@ class AdminService {
       ...(query.role && { role: query.role }),
       ...(query.q && {
         $or: [
-          { firstName: { $regex: query.q, $options: "i" } },
-          { lastName: { $regex: query.q, $options: "i" } },
-          { email: { $regex: query.q, $options: "i" } },
-          { organizationName: { $regex: query.q, $options: "i" } },
+          { firstName: { $regex: escapeRegex(query.q), $options: "i" } },
+          { lastName: { $regex: escapeRegex(query.q), $options: "i" } },
+          { email: { $regex: escapeRegex(query.q), $options: "i" } },
+          { organizationName: { $regex: escapeRegex(query.q), $options: "i" } },
         ],
       }),
       ...(query.verificationStatus && {
@@ -236,7 +237,9 @@ class AdminService {
     const filter: Record<string, unknown> = {
       freezedAt: { $exists: false },
       ...(query.status && { status: query.status }),
-      ...(query.q && { title: { $regex: query.q, $options: "i" } }),
+      ...(query.q && {
+        title: { $regex: escapeRegex(query.q), $options: "i" },
+      }),
     };
 
     const [donations, total] = await Promise.all([

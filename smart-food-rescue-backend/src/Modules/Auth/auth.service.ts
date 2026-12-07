@@ -119,12 +119,12 @@ class AuthService {
 
     const user = await UserModel.findOne({ email });
 
-    if (!user) throw new NotFoundExceptions("Invalid Account");
+    // رسالة واحدة للإيميل الغلط والباسورد الغلط عشان مانكشفش الحسابات الموجودة،
+    // والتأكد من الحظر بعد الباسورد عشان نفس السبب
+    if (!user || !(await compareHash(password, user.password)))
+      throw new UnauthorizedExceptions("Invalid email or password");
 
     if (user.blockedAt) throw new BadRequestsExceptions("Account is blocked");
-
-    if (!(await compareHash(password, user.password)))
-      throw new BadRequestsExceptions("Invalid password");
 
     // جلسة جديدة، والتوكنز بتتحط في كوكيز HttpOnly وكمان بترجع في الرد
     // عشان السكربتات والـ curl تفضل شغالة بـ Bearer
@@ -228,8 +228,7 @@ class AuthService {
     }
 
     // نفس الرد سواء الإيميل موجود أو لا، عشان محدش يعرف مين مسجل
-    const data =
-      env.MODE === "PRODUCTION" || !resetToken ? {} : { resetToken };
+    const data = env.MODE === "PRODUCTION" || !resetToken ? {} : { resetToken };
 
     return res.status(200).json({
       status: "success",

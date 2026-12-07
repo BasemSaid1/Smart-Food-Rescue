@@ -350,7 +350,7 @@ class RequestService {
     const { requestId }: IRequestIdParamsDTO = req.params as {
       requestId: string;
     };
-    const { reason }: IRejectRequestDTO = req.body;
+    const { reason } = (req.body ?? {}) as NonNullable<IRejectRequestDTO>;
 
     const request = await RequestModel.findById(requestId);
     if (!request) throw new NotFoundExceptions("Request Not Found");
