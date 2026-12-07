@@ -11,7 +11,9 @@ class UserService {
 
   getProfile = async (req: Request, res: Response): Promise<Response> => {
     const user = await UserModel.findById(req.user!._id)
-      .select("-password -confirmEmailOTP -resetPasswordOTP -__v")
+      .select(
+        "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
+      )
       .lean();
 
     if (!user) {
@@ -42,7 +44,9 @@ class UserService {
         $inc: { __v: 1 },
       },
       { new: true, runValidators: true },
-    ).select("-password -confirmEmailOTP -resetPasswordOTP -__v");
+    ).select(
+      "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
+    );
 
     if (!user) throw new NotFoundExceptions("User Not Found");
 
@@ -91,7 +95,9 @@ class UserService {
     const { userId }: IUserIdParamsDTO = req.params as { userId: string };
 
     const user = await UserModel.findById(userId)
-      .select("-password -confirmEmailOTP -resetPasswordOTP -__v")
+      .select(
+        "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
+      )
       .lean();
 
     if (!user) throw new NotFoundExceptions("User Not Found");

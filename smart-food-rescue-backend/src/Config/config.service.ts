@@ -7,7 +7,9 @@ config({ path: resolve("./Config/dev.env") });
 export const env = {
   //app
   PORT: Number(process.env.PORT) || 3650,
-  MODE: process.env.MODE || "DEVELOPMENT",
+  MODE: (process.env.MODE || "DEVELOPMENT").trim().toUpperCase(),
+  // عدد الـ proxies قدام السيرفر (Railway/Nginx = 1). 0 = مفيش proxy
+  TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0,
   APPLICATION_NAME: process.env.APPLICATION_NAME || "Smart Food Rescue",
   SALT: Number(process.env.SALT) || 12,
   // db
@@ -28,7 +30,12 @@ export const env = {
   REFRESH_TOKEN_EXPIRES_IN:
     Number(process.env.REFRESH_TOKEN_EXPIRES_IN) || 604800,
   //White list
-  WHITELIST: process.env.WHITELIST as string,
+  // بنشيل المسافات والعناصر الفاضية من القايمة
+  WHITELIST: (process.env.WHITELIST ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+    .join(","),
   // ai
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.8-flash",
@@ -49,6 +56,11 @@ const REQUIRED_KEYS: Array<keyof Env> = [
 ];
 
 export const assertEnv = (): void => {
+  if (env.MODE !== "DEVELOPMENT" && env.MODE !== "PRODUCTION")
+    throw new Error(
+      `MODE must be DEVELOPMENT or PRODUCTION, got "${env.MODE}"`,
+    );
+
   const missing = REQUIRED_KEYS.filter((key) => !env[key]);
 
   if (missing.length > 0)

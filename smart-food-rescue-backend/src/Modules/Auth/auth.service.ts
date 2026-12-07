@@ -222,9 +222,11 @@ class AuthService {
 
       const frontend = (env.WHITELIST ?? "").split(",")[0]?.trim();
       const base = frontend || "http://localhost:5173";
-      console.log(
-        `[resetPassword] link for ${email}: ${base}/reset-password?token=${token} (valid 30 minutes)`,
-      );
+      // الرابط بيتطبع في التطوير بس، مش في الـ production
+      if (env.MODE !== "PRODUCTION")
+        console.log(
+          `[resetPassword] link for ${email}: ${base}/reset-password?token=${token} (valid 30 minutes)`,
+        );
     }
 
     // نفس الرد سواء الإيميل موجود أو لا، عشان محدش يعرف مين مسجل
@@ -241,10 +243,15 @@ class AuthService {
   resetPassword = async (req: Request, res: Response): Promise<Response> => {
     const { token, password }: IResetPasswordDTO = req.body;
 
-    const user = await UserModel.findOne({
-      resetPasswordTokenHash: hashToken(token),
-      resetPasswordExpiresAt: { $gt: new Date() },
-    });
+    // استهلاك ذري لمرة واحدة: التوكن بيتشال في نفس أمر البحث، فطلبين في نفس
+    // اللحظة مايعدّوش الاتنين
+    const user = await UserModel.findOneAndUpdate(
+      {
+        resetPasswordTokenHash: hashToken(token),
+        resetPasswordExpiresAt: { $gt: new Date() },
+      },
+      { $unset: { resetPasswordTokenHash: 1, resetPasswordExpiresAt: 1 } },
+    );
 
     if (!user)
       throw new BadRequestsExceptions(
@@ -254,11 +261,6 @@ class AuthService {
     // تحديث الباسورد بيمر على الهوك اللي بيعمل hash
     user.password = password;
     await user.save();
-
-    await UserModel.updateOne(
-      { _id: user._id },
-      { $unset: { resetPasswordTokenHash: 1, resetPasswordExpiresAt: 1 } },
-    );
 
     // كل الجلسات القديمة بتتقفل بعد تغيير الباسورد
     await revokeAllSessionsForUser(user._id);

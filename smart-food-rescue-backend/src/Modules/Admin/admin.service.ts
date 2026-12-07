@@ -147,7 +147,9 @@ class AdminService {
 
     const [users, total] = await Promise.all([
       UserModel.find(filter)
-        .select("-password -confirmEmailOTP -resetPasswordOTP -__v")
+        .select(
+          "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
+        )
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -169,7 +171,9 @@ class AdminService {
       { _id: userId, role: { $ne: RoleEnum.Admin } },
       { $set: { blockedAt: new Date() } },
       { new: true },
-    ).select("-password -confirmEmailOTP -resetPasswordOTP -__v");
+    ).select(
+      "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
+    );
 
     if (!user) throw new NotFoundExceptions("User Not Found");
 
@@ -187,7 +191,9 @@ class AdminService {
       { _id: userId },
       { $unset: { blockedAt: true } },
       { new: true },
-    ).select("-password -confirmEmailOTP -resetPasswordOTP -__v");
+    ).select(
+      "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
+    );
 
     if (!user) throw new NotFoundExceptions("User Not Found");
 
@@ -216,7 +222,9 @@ class AdminService {
         },
       },
       { new: true },
-    ).select("-password -confirmEmailOTP -resetPasswordOTP -__v");
+    ).select(
+      "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
+    );
 
     if (!user) throw new NotFoundExceptions("Charity Not Found");
 

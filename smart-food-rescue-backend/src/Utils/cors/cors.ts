@@ -1,7 +1,7 @@
 import { CorsOptions } from "cors";
 import { env } from "../../Config/config.service";
 
-const WhiteList: string[] = (env.WHITELIST || "").split(",");
+const WhiteList: string[] = (env.WHITELIST || "").split(",").filter(Boolean);
 export const corsOptions: CorsOptions = {
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);

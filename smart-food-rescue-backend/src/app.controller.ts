@@ -19,6 +19,7 @@ import {
   userController,
 } from "./Modules";
 import connectDB from "./DB/connection";
+import { expireOldDonations } from "./Modules/Donation/donation.service";
 import { csrfProtection } from "./Middlewares/csrf.middleware";
 
 const limiter: RateLimitRequestHandler = rateLimit({
@@ -34,6 +35,9 @@ const limiter: RateLimitRequestHandler = rateLimit({
 
 export const bootstrap = async (): Promise<void> => {
   const app: Express = express();
+
+  // ورا proxy (Railway مثلا) لازم السيرفر يثق فيه، وإلا الـ rate limit بيشوف IP الـ proxy
+  if (env.TRUST_PROXY > 0) app.set("trust proxy", env.TRUST_PROXY);
 
   // الصور المرفوعة بتتقدم للفرونت على بورت تاني
   app.use(
@@ -68,6 +72,15 @@ export const bootstrap = async (): Promise<void> => {
   });
 
   app.use(globalErrorHandler);
+
+  // قفل التبرعات المنتهية كل 5 دقايق، مش بس لما حد يفتح قايمة
+  const runExpiry = (): void => {
+    expireOldDonations().catch((error: unknown) => {
+      console.error("expireOldDonations failed", error);
+    });
+  };
+  runExpiry();
+  setInterval(runExpiry, 5 * 60 * 1000).unref();
 
   app.listen(env.PORT, () => {
     console.log(`Server is running on http://127.0.0.1:${env.PORT}`);

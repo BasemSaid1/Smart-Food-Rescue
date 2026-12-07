@@ -28,11 +28,12 @@ import {
   SAFETY_LIMIT_NOTE,
 } from "../../Utils/constants/safety";
 import { escapeRegex } from "../../Utils/security/escape-regex";
+import { validateDonationDates } from "../../Utils/donation-dates";
 
 const creatorFields = "firstName lastName organizationName address phone role";
 
 // التبرعات اللي فات معادها تتقفل تلقائيًا
-const expireOldDonations = async (): Promise<void> => {
+export const expireOldDonations = async (): Promise<void> => {
   await DonationModel.updateMany(
     {
       status: DonationStatusEnum.Available,
@@ -311,6 +312,25 @@ class DonationService {
         throw new BadRequestsExceptions(
           "This donation has open requests. Reject or cancel them before changing the quantity, category, dates, storage type or location",
         );
+    }
+
+    // التواريخ بتتدمج مع الموجودة وبعدين بنتأكد من الترتيب، عشان تعديل تاريخ
+    // واحد بس مايكسرش الباقي
+    if (body.preparedAt || body.availableFrom || body.expiresAt) {
+      const dateError = validateDonationDates({
+        current: {
+          preparedAt: donation.preparedAt,
+          availableFrom: donation.availableFrom,
+          expiresAt: donation.expiresAt,
+        },
+        changes: {
+          ...(body.preparedAt && { preparedAt: body.preparedAt }),
+          ...(body.availableFrom && { availableFrom: body.availableFrom }),
+          ...(body.expiresAt && { expiresAt: body.expiresAt }),
+        },
+      });
+
+      if (dateError) throw new BadRequestsExceptions(dateError);
     }
 
     const { lat, lng, ...rest } = body;
