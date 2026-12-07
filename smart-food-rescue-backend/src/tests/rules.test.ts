@@ -1,14 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+
 import { evaluateEligibility } from "../Utils/ai/eligibility";
 import { rankCharities, rankDonations, WEIGHTS } from "../Utils/ai/rules";
+
 import {
   FoodCategoryEnum,
   StorageTypeEnum,
 } from "../Utils/enums/donation.enum";
 
 const NOW = new Date("2026-12-06T12:00:00.000Z");
+
 const hours = (value: number): number => value * 60 * 60 * 1000;
+
 const at = (offsetHours: number): Date =>
   new Date(NOW.getTime() + hours(offsetHours));
 
@@ -17,8 +21,12 @@ const baseDonation = {
   quantityKg: 10,
   preparedAt: at(-2),
   storageType: StorageTypeEnum.Chilled,
+  availableFrom: at(-1),
   expiresAt: at(6),
-  location: { lat: 30.0444, lng: 31.2357 },
+  location: {
+    lat: 30.0444,
+    lng: 31.2357,
+  },
 };
 
 const charity = (
@@ -38,14 +46,26 @@ const charity = (
   ...overrides,
 });
 
+// ==========================================
+// Eligibility Tests
+// ==========================================
+
 test("expired donation is not eligible", () => {
   const result = evaluateEligibility({
-    donation: { ...baseDonation, preparedAt: at(-30), expiresAt: at(-1) },
-    charity: { acceptedCategories: [FoodCategoryEnum.Cooked] },
+    donation: {
+      ...baseDonation,
+      preparedAt: at(-30),
+      availableFrom: at(-2),
+      expiresAt: at(-1),
+    },
+    charity: {
+      acceptedCategories: [FoodCategoryEnum.Cooked],
+    },
     now: NOW,
   });
 
   assert.equal(result.eligible, false);
+  assert.equal(result.checks.notExpired, false);
   assert.match(result.reasons.join(" "), /expired/);
 });
 
@@ -54,16 +74,20 @@ test("pickup window over the storage estimate is not eligible", () => {
     donation: {
       ...baseDonation,
       preparedAt: at(-30),
+      availableFrom: at(-2),
       storageType: StorageTypeEnum.Ambient,
       expiresAt: at(10),
     },
-    charity: { acceptedCategories: [FoodCategoryEnum.Cooked] },
+    charity: {
+      acceptedCategories: [FoodCategoryEnum.Cooked],
+    },
     now: NOW,
   });
 
   assert.equal(result.eligible, false);
   assert.equal(result.safeHours, 4);
   assert.equal(result.windowHours, 40);
+  assert.equal(result.checks.safeWindow, false);
   assert.match(result.reasons.join(" "), /over the 4h estimate/);
 });
 
@@ -72,10 +96,13 @@ test("a window exactly at the estimate stays eligible", () => {
     donation: {
       ...baseDonation,
       preparedAt: at(-2),
+      availableFrom: at(-1),
       storageType: StorageTypeEnum.Ambient,
       expiresAt: at(2),
     },
-    charity: { acceptedCategories: [FoodCategoryEnum.Cooked] },
+    charity: {
+      acceptedCategories: [FoodCategoryEnum.Cooked],
+    },
     now: NOW,
   });
 
@@ -86,11 +113,14 @@ test("a window exactly at the estimate stays eligible", () => {
 test("category the charity does not accept is not eligible", () => {
   const result = evaluateEligibility({
     donation: baseDonation,
-    charity: { acceptedCategories: [FoodCategoryEnum.Bakery] },
+    charity: {
+      acceptedCategories: [FoodCategoryEnum.Bakery],
+    },
     now: NOW,
   });
 
   assert.equal(result.eligible, false);
+  assert.equal(result.checks.categoryAccepted, false);
   assert.match(result.reasons.join(" "), /does not accept Cooked/);
 });
 
@@ -102,7 +132,211 @@ test("an empty acceptedCategories list means the charity accepts anything", () =
   });
 
   assert.equal(result.eligible, true);
+  assert.equal(result.checks.categoryAccepted, true);
 });
+
+test("donation with zero quantity is not eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      quantityKg: 0,
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+});
+
+test("donation with negative quantity is not eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      quantityKg: -5,
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+});
+
+test("donation with invalid quantity is not eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      quantityKg: Number.NaN,
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+});
+
+test("missing availableFrom makes donation not eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      availableFrom: undefined as unknown as Date,
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+});
+
+test("invalid availableFrom makes donation not eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      availableFrom: new Date("invalid"),
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+});
+
+test("unknown storage type makes donation not eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      storageType: "Unknown" as StorageTypeEnum,
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+  assert.equal(result.safeHours, 0);
+});
+
+test("unknown food category makes donation not eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      category: "Unknown" as FoodCategoryEnum,
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+});
+
+test("donation that is not available yet is not eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      availableFrom: at(3),
+    },
+    charity: {
+      acceptedCategories: [FoodCategoryEnum.Cooked],
+    },
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.availableNow, false);
+  assert.match(result.reasons.join(" "), /not available for pickup yet/);
+});
+
+test("donation that is already available is eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      availableFrom: at(-1),
+    },
+    charity: {
+      acceptedCategories: [FoodCategoryEnum.Cooked],
+    },
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, true);
+  assert.equal(result.checks.availableNow, true);
+});
+
+test("availableFrom before preparedAt makes donation invalid", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      preparedAt: at(0),
+      availableFrom: at(-1),
+      expiresAt: at(6),
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+});
+
+test("availableFrom after expiresAt makes donation invalid", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      preparedAt: at(-2),
+      availableFrom: at(7),
+      expiresAt: at(6),
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+});
+
+test("missing or invalid preparedAt makes donation not eligible", () => {
+  const invalidDates = [undefined, new Date("invalid")];
+
+  for (const preparedAt of invalidDates) {
+    const result = evaluateEligibility({
+      donation: {
+        ...baseDonation,
+        preparedAt: preparedAt as unknown as Date,
+      },
+      charity: {},
+      now: NOW,
+    });
+
+    assert.equal(result.eligible, false);
+    assert.equal(result.checks.validData, false);
+    assert.match(result.reasons.join(" "), /missing or invalid/);
+  }
+});
+
+test("preparedAt after expiresAt makes donation not eligible", () => {
+  const result = evaluateEligibility({
+    donation: {
+      ...baseDonation,
+      preparedAt: at(8),
+      availableFrom: at(8),
+      expiresAt: at(6),
+    },
+    charity: {},
+    now: NOW,
+  });
+
+  assert.equal(result.eligible, false);
+  assert.equal(result.checks.validData, false);
+});
+
+// ==========================================
+// Ranking Tests
+// ==========================================
 
 test("rankCharities drops ineligible charities and keeps them in rejected", () => {
   const result = rankCharities({
@@ -124,6 +358,7 @@ test("rankCharities drops ineligible charities and keeps them in rejected", () =
     result.ranked.map((item) => item.id),
     ["far-right-category"],
   );
+
   assert.deepEqual(
     result.rejected.map((item) => item.id),
     ["close-wrong-category"],
@@ -138,6 +373,7 @@ test("the score breakdown adds up to the score and respects the weights", () => 
   });
 
   const item = result.ranked[0];
+
   assert.ok(item);
 
   const sum =
@@ -152,9 +388,12 @@ test("the score breakdown adds up to the score and respects the weights", () => 
   assert.equal(item.breakdown.category, WEIGHTS.category);
 });
 
-test("capacity fit beats a slightly closer but too small charity", () => {
+test("capacity fit improves ranking but is not an eligibility requirement", () => {
   const result = rankCharities({
-    donation: { ...baseDonation, quantityKg: 60 },
+    donation: {
+      ...baseDonation,
+      quantityKg: 60,
+    },
     charities: [
       charity("small-near", {
         location: { lat: 30.046, lng: 31.237 },
@@ -168,20 +407,34 @@ test("capacity fit beats a slightly closer but too small charity", () => {
     now: NOW,
   });
 
+  // الجمعيتان تظلان مؤهلتين حتى لو سعة إحداهما أقل من كمية التبرع
+  assert.equal(result.ranked.length, 2);
+
   assert.deepEqual(
     result.ranked.map((item) => item.id),
     ["big-farther", "small-near"],
   );
+
+  const smallCharity = result.ranked.find((item) => item.id === "small-near");
+
+  assert.ok(smallCharity);
+  assert.equal(smallCharity.eligibility.validData, true);
+  assert.ok(smallCharity.breakdown.capacity < WEIGHTS.capacity);
 });
 
 test("rankDonations needs a charity location and filters by category", () => {
   const empty = rankDonations({
     charity: {},
     donations: [
-      { ...baseDonation, _id: { toString: () => "d1" }, title: "Rice" },
+      {
+        ...baseDonation,
+        _id: { toString: () => "d1" },
+        title: "Rice",
+      },
     ],
     now: NOW,
   });
+
   assert.equal(empty.ranked.length, 0);
 
   const result = rankDonations({
@@ -191,7 +444,11 @@ test("rankDonations needs a charity location and filters by category", () => {
       acceptedCategories: [FoodCategoryEnum.Bakery],
     },
     donations: [
-      { ...baseDonation, _id: { toString: () => "cooked" }, title: "Rice" },
+      {
+        ...baseDonation,
+        _id: { toString: () => "cooked" },
+        title: "Rice",
+      },
       {
         ...baseDonation,
         _id: { toString: () => "bakery" },
@@ -206,60 +463,11 @@ test("rankDonations needs a charity location and filters by category", () => {
     result.ranked.map((item) => item.id),
     ["bakery"],
   );
+
   assert.deepEqual(
     result.rejected.map((item) => item.id),
     ["cooked"],
   );
-});
-
-test("a donation that is not available yet is not eligible", () => {
-  const result = evaluateEligibility({
-    donation: { ...baseDonation, availableFrom: at(3) },
-    charity: { acceptedCategories: [FoodCategoryEnum.Cooked] },
-    now: NOW,
-  });
-
-  assert.equal(result.eligible, false);
-  assert.equal(result.checks.availableNow, false);
-  assert.match(result.reasons.join(" "), /not available for pickup yet/);
-});
-
-test("a donation that is already available is eligible", () => {
-  const result = evaluateEligibility({
-    donation: { ...baseDonation, availableFrom: at(-1) },
-    charity: { acceptedCategories: [FoodCategoryEnum.Cooked] },
-    now: NOW,
-  });
-
-  assert.equal(result.eligible, true);
-});
-
-test("a missing or invalid preparedAt makes the donation not eligible", () => {
-  for (const preparedAt of [undefined, new Date("not a date")]) {
-    const result = evaluateEligibility({
-      donation: {
-        ...baseDonation,
-        preparedAt: preparedAt as unknown as Date,
-      },
-      charity: { acceptedCategories: [FoodCategoryEnum.Cooked] },
-      now: NOW,
-    });
-
-    assert.equal(result.eligible, false);
-    assert.equal(result.checks.validData, false);
-    assert.match(result.reasons.join(" "), /missing or invalid/);
-  }
-});
-
-test("preparedAt after expiresAt makes the donation not eligible", () => {
-  const result = evaluateEligibility({
-    donation: { ...baseDonation, preparedAt: at(8), expiresAt: at(6) },
-    charity: { acceptedCategories: [FoodCategoryEnum.Cooked] },
-    now: NOW,
-  });
-
-  assert.equal(result.eligible, false);
-  assert.equal(result.checks.validData, false);
 });
 
 test("rankDonations drops donations that are not available yet", () => {
@@ -290,6 +498,7 @@ test("rankDonations drops donations that are not available yet", () => {
     ranked.map((item) => item.id),
     ["now"],
   );
+
   assert.deepEqual(
     rejected.map((item) => item.id),
     ["later"],
