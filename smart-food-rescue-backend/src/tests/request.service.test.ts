@@ -134,7 +134,10 @@ test("an approved charity creates one request and cannot duplicate it", async ()
   await assert.rejects(
     () =>
       requestService.createRequest(
-        fakeReq({ user: charity, body: { donationId: donation._id.toString() } }),
+        fakeReq({
+          user: charity,
+          body: { donationId: donation._id.toString() },
+        }),
         fakeRes().res,
       ),
     (error: unknown) => errorStatus(error) === 400,
@@ -271,4 +274,91 @@ test("two charities cannot both accept the same donation (parallel accepts)", as
     finalDonation?.acceptedBy?.toString(),
     winner?.charityId.toString(),
   );
+});
+
+const expectRefused = async (
+  donationOverrides: Record<string, unknown>,
+  charityOverrides: Record<string, unknown> = {},
+  pattern: RegExp,
+) => {
+  const donor = await makeDonor();
+  const charity = await makeCharity();
+  if (Object.keys(charityOverrides).length > 0) {
+    await UserModel.updateOne({ _id: charity._id }, { $set: charityOverrides });
+    Object.assign(charity, charityOverrides);
+  }
+  const donation = await makeDonation(donor._id);
+  await DonationModel.updateOne(
+    { _id: donation._id },
+    { $set: donationOverrides },
+  );
+  const { res } = fakeRes();
+
+  await assert.rejects(
+    () =>
+      requestService.createRequest(
+        fakeReq({
+          user: charity,
+          body: { donationId: donation._id.toString() },
+        }),
+        res,
+      ),
+    (error: unknown) =>
+      errorStatus(error) === 400 && pattern.test(errorMessageOf(error)),
+  );
+
+  assert.equal(await RequestModel.countDocuments({}), 0);
+};
+
+test("a request is refused when the pickup window is over the storage limit", async () => {
+  await expectRefused(
+    {
+      storageType: StorageTypeEnum.Ambient,
+      preparedAt: new Date(Date.now() - 10 * HOUR),
+    },
+    {},
+    /over the 4h estimate/,
+  );
+});
+
+test("a request is refused when the charity does not accept the category", async () => {
+  await expectRefused(
+    { category: FoodCategoryEnum.Dairy },
+    { acceptedCategories: [FoodCategoryEnum.Cooked] },
+    /does not accept Dairy/,
+  );
+});
+
+test("a request is refused when the donation has expired", async () => {
+  await expectRefused(
+    {
+      preparedAt: new Date(Date.now() - 5 * HOUR),
+      expiresAt: new Date(Date.now() - HOUR),
+    },
+    {},
+    /has expired/,
+  );
+});
+
+test("a request is refused when preparedAt is missing", async () => {
+  await expectRefused({ preparedAt: null }, {}, /missing or invalid/);
+});
+
+test("a request larger than the charity capacity is still allowed", async () => {
+  const donor = await makeDonor();
+  const charity = await makeCharity();
+  await UserModel.updateOne({ _id: charity._id }, { $set: { capacityKg: 1 } });
+  charity.capacityKg = 1;
+  const donation = await makeDonation(donor._id);
+  const { res, out } = fakeRes();
+
+  await requestService.createRequest(
+    fakeReq({
+      user: charity,
+      body: { donationId: donation._id.toString() },
+    }),
+    res,
+  );
+
+  assert.equal(out.status, 201);
 });

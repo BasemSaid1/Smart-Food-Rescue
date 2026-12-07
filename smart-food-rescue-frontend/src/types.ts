@@ -55,6 +55,8 @@ export interface User {
 }
 
 export interface EligibilityChecks {
+  validData: boolean;
+  availableNow: boolean;
   notExpired: boolean;
   safeWindow: boolean;
   categoryAccepted: boolean;

@@ -34,14 +34,20 @@ export const findDonationCandidates = async ({
   near?: INearPoint | undefined;
   limit?: number;
 }): Promise<IDonationCandidate[]> => {
+  const now = new Date();
+
+  // نفس شروط الأهلية الزمنية: لسه ماتاحش أو انتهى مايظهرش للجمعية
   const query = {
     status: DonationStatusEnum.Available,
     freezedAt: { $exists: false },
-    expiresAt: { $gt: new Date() },
+    availableFrom: { $lte: now },
+    expiresAt: { $gt: now },
   };
 
   const hasPoint =
-    near !== undefined && Number.isFinite(near.lat) && Number.isFinite(near.lng);
+    near !== undefined &&
+    Number.isFinite(near.lat) &&
+    Number.isFinite(near.lng);
 
   if (!hasPoint || near === undefined) {
     const rows = await DonationModel.find(query)

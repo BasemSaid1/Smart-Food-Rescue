@@ -42,6 +42,7 @@ export interface IDonationFactors {
   preparedAt: Date;
   storageType: StorageTypeEnum;
   expiresAt: Date;
+  availableFrom?: Date;
   location: IPoint;
 }
 
@@ -159,7 +160,9 @@ export const rankCharities = ({
     const breakdown: IScoreBreakdown = {
       distance: distanceScore(distanceKm),
       capacity: capacityScore({
-        ...(charity.capacityKg !== undefined && { capacityKg: charity.capacityKg }),
+        ...(charity.capacityKg !== undefined && {
+          capacityKg: charity.capacityKg,
+        }),
         quantityKg: donation.quantityKg,
       }),
       urgency,
@@ -186,7 +189,9 @@ export const rankCharities = ({
       (breakdown.capacity === WEIGHTS.capacity
         ? ", capacity covers the donation"
         : ", capacity may be tight") +
-      (breakdown.urgency === WEIGHTS.urgency ? ", expires within 6 hours" : "") +
+      (breakdown.urgency === WEIGHTS.urgency
+        ? ", expires within 6 hours"
+        : "") +
       (breakdown.category === WEIGHTS.category ? ", category accepted" : "");
 
     ranked.push({
@@ -243,7 +248,9 @@ export const rankDonations = ({
     const breakdown: IScoreBreakdown = {
       distance: distanceScore(distanceKm),
       capacity: capacityScore({
-        ...(charity.capacityKg !== undefined && { capacityKg: charity.capacityKg }),
+        ...(charity.capacityKg !== undefined && {
+          capacityKg: charity.capacityKg,
+        }),
         quantityKg: donation.quantityKg,
       }),
       urgency: urgencyScore(hoursLeft),

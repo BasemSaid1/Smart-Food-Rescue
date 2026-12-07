@@ -15,14 +15,13 @@ import {
   DonationStatusEnum,
   RequestStatusEnum,
 } from "../../Utils/enums/donation.enum";
-import {
-  RoleEnum,
-  VerificationStatusEnum,
-} from "../../Utils/enums/user.enum";
+import { RoleEnum, VerificationStatusEnum } from "../../Utils/enums/user.enum";
+import { evaluateEligibility } from "../../Utils/ai/eligibility";
 import { notificationEvents } from "../../Utils/events/notification.events";
 import { Types } from "mongoose";
 
-const donationFields = "title quantityKg category pickupAddress location expiresAt status images";
+const donationFields =
+  "title quantityKg category pickupAddress location expiresAt status images";
 
 const assertParticipant = ({
   request,
@@ -67,13 +66,17 @@ class RequestService {
     if (donation.status !== DonationStatusEnum.Available)
       throw new BadRequestsExceptions("This donation is not available");
 
-    if (donation.expiresAt.getTime() < Date.now())
-      throw new BadRequestsExceptions("This donation has expired");
+    // نفس فلتر الأهلية المستخدم في التوصيات: الصلاحية، وقت الإتاحة، نافذة التخزين،
+    // وتصنيف الطعام المقبول. كده الطلب مابيتعداش عن القواعد حتى لو جه من API مباشرة.
+    // السعة (capacityKg) عامل ترتيب بس ومش شرط رفض.
+    const eligibility = evaluateEligibility({
+      donation,
+      charity: req.user!,
+    });
 
-    // إصلاح: التبرع اللي لسه ماتاحش للاستلام مايتطلبش
-    if (donation.availableFrom.getTime() > Date.now())
+    if (!eligibility.eligible)
       throw new BadRequestsExceptions(
-        "This donation is not available for pickup yet",
+        `This donation is not eligible: ${eligibility.reasons.join("; ")}`,
       );
 
     const existing = await RequestModel.findOne({
@@ -135,7 +138,10 @@ class RequestService {
     const [requests, total] = await Promise.all([
       RequestModel.find(filter)
         .populate("donationId", donationFields)
-        .populate("donorId", "firstName lastName organizationName address phone")
+        .populate(
+          "donorId",
+          "firstName lastName organizationName address phone",
+        )
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -166,7 +172,10 @@ class RequestService {
     const [requests, total] = await Promise.all([
       RequestModel.find(filter)
         .populate("donationId", donationFields)
-        .populate("charityId", "firstName lastName organizationName address phone capacityKg")
+        .populate(
+          "charityId",
+          "firstName lastName organizationName address phone capacityKg",
+        )
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -198,7 +207,10 @@ class RequestService {
 
     const request = await RequestModel.findById(requestId)
       .populate("donationId", donationFields)
-      .populate("charityId", "firstName lastName organizationName address phone")
+      .populate(
+        "charityId",
+        "firstName lastName organizationName address phone",
+      )
       .populate("donorId", "firstName lastName organizationName address phone")
       .lean();
 

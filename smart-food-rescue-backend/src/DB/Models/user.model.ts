@@ -6,8 +6,6 @@ import {
 } from "../../Utils/enums/user.enum";
 import { FoodCategoryEnum } from "../../Utils/enums/donation.enum";
 import { generateHash } from "../../Utils/security/hash";
-import { generateOTP } from "../../Utils/generateOTP";
-import { emailEvents } from "../../Utils/events/email.events";
 
 export interface IUser {
   _id: Types.ObjectId;
@@ -137,18 +135,6 @@ userSchema.pre(
     if (this.isModified("password")) {
       this.password = await generateHash(this.password);
     }
-
-    // if (this.wasNew && !this.confirmedAt) {
-    //   const otp = generateOTP();
-    //   this.confirmEmailOTP = await generateHash(otp);
-
-    //   // متبعتش الـ hashed otp بالغلط، ابعت الـ plain otp اللي المستخدم هيدخله
-    //   emailEvents.emit("confirmEmail", {
-    //     to: this.email,
-    //     userName: this.userName,
-    //     otp,
-    //   });
-    // }
   },
 );
 

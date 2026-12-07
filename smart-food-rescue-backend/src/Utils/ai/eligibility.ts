@@ -1,16 +1,12 @@
-import {
-  FoodCategoryEnum,
-  StorageTypeEnum,
-} from "../enums/donation.enum";
+import { FoodCategoryEnum, StorageTypeEnum } from "../enums/donation.enum";
 import { SAFE_WINDOW_HOURS, hoursBetween } from "../constants/safety";
 
-// نفس الشكل البسيط المستخدم في rules.ts عشان الملف يفضل قابل للاختبار
-// من غير ما نشد الموديلات (unit tests + evaluation script).
 export interface IEligibilityDonation {
   category: FoodCategoryEnum;
   preparedAt: Date;
   storageType: StorageTypeEnum;
   expiresAt: Date;
+  availableFrom?: Date;
 }
 
 export interface IEligibilityCharity {
@@ -18,6 +14,8 @@ export interface IEligibilityCharity {
 }
 
 export interface IEligibilityChecks {
+  validData: boolean;
+  availableNow: boolean;
   notExpired: boolean;
   safeWindow: boolean;
   categoryAccepted: boolean;
@@ -31,8 +29,9 @@ export interface IEligibilityResult {
   safeHours: number;
 }
 
-// فلتر صارم قبل الترتيب: منتهي، أو نافذة أطول من الحد الآمن لطريقة التخزين،
-// أو نوع طعام الجمعية مش بتقبله.
+const isValidDate = (value: unknown): value is Date =>
+  value instanceof Date && !Number.isNaN(value.getTime());
+
 export const evaluateEligibility = ({
   donation,
   charity,
@@ -44,26 +43,36 @@ export const evaluateEligibility = ({
 }): IEligibilityResult => {
   const safeHours = SAFE_WINDOW_HOURS[donation.storageType] ?? 4;
 
-  // تبرعات قديمة اتزرعت قبل ما نضيف preparedAt: بنتعامل معاها كأن نافذتها صفر
-  // بدل ما نكسر الطلب
-  const preparedAt =
-    donation.preparedAt instanceof Date &&
-    !Number.isNaN(donation.preparedAt.getTime())
-      ? donation.preparedAt
-      : donation.expiresAt;
+  const validData =
+    isValidDate(donation.preparedAt) &&
+    isValidDate(donation.expiresAt) &&
+    donation.preparedAt.getTime() <= donation.expiresAt.getTime() &&
+    (donation.availableFrom === undefined ||
+      isValidDate(donation.availableFrom));
 
-  const windowHours = hoursBetween(preparedAt, donation.expiresAt);
+  const windowHours = validData
+    ? hoursBetween(donation.preparedAt, donation.expiresAt)
+    : 0;
 
-  const notExpired = donation.expiresAt.getTime() > now.getTime();
-  const safeWindow = windowHours <= safeHours;
+  const availableNow =
+    !validData ||
+    donation.availableFrom === undefined ||
+    donation.availableFrom.getTime() <= now.getTime();
+
+  const notExpired = validData && donation.expiresAt.getTime() > now.getTime();
+  const safeWindow = validData && windowHours <= safeHours;
 
   const accepted = charity.acceptedCategories ?? [];
   const categoryAccepted =
     accepted.length === 0 || accepted.includes(donation.category);
 
   const reasons: string[] = [];
-  if (!notExpired) reasons.push("donation has expired");
-  if (!safeWindow)
+  if (!validData)
+    reasons.push("donation has missing or invalid preparation / expiry times");
+  if (validData && !availableNow)
+    reasons.push("donation is not available for pickup yet");
+  if (validData && !notExpired) reasons.push("donation has expired");
+  if (validData && !safeWindow)
     reasons.push(
       `pickup window is ${windowHours}h, over the ${safeHours}h estimate for ${donation.storageType} storage`,
     );
@@ -73,7 +82,13 @@ export const evaluateEligibility = ({
   return {
     eligible: reasons.length === 0,
     reasons,
-    checks: { notExpired, safeWindow, categoryAccepted },
+    checks: {
+      validData,
+      availableNow,
+      notExpired,
+      safeWindow,
+      categoryAccepted,
+    },
     windowHours,
     safeHours,
   };
