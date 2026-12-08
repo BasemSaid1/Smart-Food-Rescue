@@ -14,11 +14,14 @@ export const env = {
   SALT: Number(process.env.SALT) || 12,
   // db
   MONGO_URI: process.env.MONGO_URI as string,
-  //email
-  // EMAIL_HOST: process.env.EMAIL_HOST,
-  // EMAIL_PORT: Number(process.env.EMAIL_PORT) || 587,
-  // EMAIL_USERNAME: process.env.EMAIL_USERNAME as string,
-  // EMAIL_PASSWORD: process.env.EMAIL_PASSWORD as string,
+  //email (اختياري: من غير SMTP رابط الاستعادة بيتطبع في التطوير بس)
+  EMAIL_HOST: process.env.EMAIL_HOST,
+  EMAIL_PORT: Number(process.env.EMAIL_PORT) || 587,
+  EMAIL_USERNAME: process.env.EMAIL_USERNAME,
+  EMAIL_PASSWORD: process.env.EMAIL_PASSWORD,
+  EMAIL_FROM: process.env.EMAIL_FROM,
+  // عنوان الفرونت اللي بيتحط في روابط الإيميل. لو فاضي بنستخدم أول عنصر في WHITELIST
+  FRONTEND_URL: (process.env.FRONTEND_URL ?? "").trim().replace(/\/$/, ""),
   //jwt
   ACCESS_DONOR_SIGNATURE: process.env.ACCESS_DONOR_SIGNATURE as string,
   ACCESS_CHARITY_SIGNATURE: process.env.ACCESS_CHARITY_SIGNATURE as string,

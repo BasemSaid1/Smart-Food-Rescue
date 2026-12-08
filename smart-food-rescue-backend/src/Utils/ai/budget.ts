@@ -1,35 +1,49 @@
+import { GeminiBudgetModel } from "../../DB/Models/gemini-budget.model";
+
 const WINDOW_MS = 60 * 60 * 1000;
 const LIMIT_PER_WINDOW = 60;
 
-interface IBucket {
-  count: number;
-  resetAt: number;
-}
-
-const buckets = new Map<string, IBucket>();
+const isDuplicateKey = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  (error as { code?: unknown }).code === 11000;
 
 // ميزانية نداءات Gemini لكل مستخدم في الساعة. لو خلصت، الترشيح بيكمل
-// بالقواعد بس من غير ما الطلب يفشل.
-export const takeGeminiBudget = (userId: string): boolean => {
-  const now = Date.now();
+// بالقواعد بس من غير ما الطلب يفشل. العدّاد في مونجو وكل خطوة ذرية.
+export const takeGeminiBudget = async (
+  userId: string,
+  now: Date = new Date(),
+): Promise<boolean> => {
+  const bump = async (): Promise<boolean | null> => {
+    const doc = await GeminiBudgetModel.findOneAndUpdate(
+      { _id: userId, resetAt: { $gt: now } },
+      { $inc: { count: 1 } },
+      { new: true },
+    );
+    return doc ? doc.count <= LIMIT_PER_WINDOW : null;
+  };
 
-  if (buckets.size > 5000) {
-    for (const [key, bucket] of buckets) {
-      if (bucket.resetAt <= now) buckets.delete(key);
-    }
-  }
+  const inWindow = await bump();
+  if (inWindow !== null) return inWindow;
 
-  const bucket = buckets.get(userId);
+  const resetAt = new Date(now.getTime() + WINDOW_MS);
 
-  if (!bucket || bucket.resetAt <= now) {
-    buckets.set(userId, { count: 1, resetAt: now + WINDOW_MS });
+  // النافذة القديمة خلصت: نبدأ واحدة جديدة
+  const renewed = await GeminiBudgetModel.findOneAndUpdate(
+    { _id: userId, resetAt: { $lte: now } },
+    { $set: { count: 1, resetAt } },
+  );
+  if (renewed) return true;
+
+  try {
+    await GeminiBudgetModel.create({ _id: userId, count: 1, resetAt });
     return true;
+  } catch (error) {
+    // طلب تاني سبقنا وعمل السجل: نعدّ عليه
+    if (!isDuplicateKey(error)) throw error;
+    return (await bump()) ?? true;
   }
-
-  if (bucket.count >= LIMIT_PER_WINDOW) return false;
-
-  bucket.count += 1;
-  return true;
 };
 
 export const geminiBudgetLimit = LIMIT_PER_WINDOW;

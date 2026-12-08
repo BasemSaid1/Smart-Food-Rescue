@@ -81,6 +81,15 @@ export const Login = () => {
             />
           </div>
 
+          <div className="text-right text-sm">
+            <Link
+              to="/forgot-password"
+              className="text-brand-700 hover:underline"
+            >
+              Forgot your password?
+            </Link>
+          </div>
+
           <button className="btn-primary w-full" disabled={loading}>
             {loading ? "Signing in..." : "Sign in"}
           </button>

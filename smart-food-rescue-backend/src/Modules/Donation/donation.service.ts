@@ -7,6 +7,7 @@ import {
 } from "./donation.dto";
 import {
   BadRequestsExceptions,
+  ConflictExceptions,
   ForbiddenExceptions,
   NotFoundExceptions,
 } from "../../Utils/response/error.response";
@@ -21,7 +22,10 @@ import {
 } from "../../Utils/enums/donation.enum";
 import { RoleEnum } from "../../Utils/enums/user.enum";
 import { distanceInKm } from "../../Utils/geo/distance";
-import { evaluateEligibility } from "../../Utils/ai/eligibility";
+import {
+  evaluateEligibility,
+  IEligibilityDonation,
+} from "../../Utils/ai/eligibility";
 import {
   hoursBetween,
   SAFE_WINDOW_HOURS,
@@ -169,16 +173,7 @@ class DonationService {
       Number.isFinite(lat) &&
       Number.isFinite(lng);
 
-    const donations = await DonationModel.find(filter)
-      .populate("createdBy", creatorFields)
-      .sort({ createdAt: -1 })
-      .limit(hasLocation ? 300 : limit)
-      .skip(hasLocation ? 0 : (page - 1) * limit)
-      .lean();
-
-    const total = await DonationModel.countDocuments(filter);
-
-    const withEligibility = (rows: typeof donations) =>
+    const withEligibility = <T extends IEligibilityDonation>(rows: T[]) =>
       req.user!.role === RoleEnum.Charity
         ? rows.map((donation) => ({
             ...donation,
@@ -190,6 +185,16 @@ class DonationService {
         : rows;
 
     if (!hasLocation) {
+      const [donations, total] = await Promise.all([
+        DonationModel.find(filter)
+          .populate("createdBy", creatorFields)
+          .sort({ createdAt: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .lean(),
+        DonationModel.countDocuments(filter),
+      ]);
+
       return res.status(200).json({
         status: "success",
         message: "Donations Retrieved Successfully",
@@ -203,29 +208,44 @@ class DonationService {
       });
     }
 
-    const withDistance = donations
-      .map((donation) => ({
-        ...donation,
-        distanceKm: distanceInKm({
-          from: { lat, lng },
-          to: donation.location,
-        }),
-      }))
-      .filter((donation) =>
-        Number.isFinite(radiusKm) && radiusKm > 0
-          ? donation.distanceKm <= radiusKm
-          : true,
-      )
-      .sort((a, b) => a.distanceKm - b.distanceKm);
+    // الترتيب بالمسافة والفلتر بنصف القطر والترقيم كلها في مونجو ($geoNear +
+    // $facet)، فالإجمالي صحيح مهما كان عدد التبرعات
+    const [result] = await DonationModel.aggregate<{
+      rows: Array<Record<string, unknown>>;
+      total: Array<{ count: number }>;
+    }>([
+      {
+        $geoNear: {
+          near: { type: "Point", coordinates: [lng, lat] },
+          distanceField: "geoDistanceMeters",
+          spherical: true,
+          query: filter,
+          ...(Number.isFinite(radiusKm) &&
+            radiusKm > 0 && { maxDistance: radiusKm * 1000 }),
+        },
+      },
+      {
+        $addFields: { distanceKm: { $divide: ["$geoDistanceMeters", 1000] } },
+      },
+      {
+        $facet: {
+          rows: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+          total: [{ $count: "count" }],
+        },
+      },
+    ]);
+
+    const rows = await DonationModel.populate(result?.rows ?? [], {
+      path: "createdBy",
+      select: creatorFields,
+    });
 
     return res.status(200).json({
       status: "success",
       message: "Donations Retrieved Successfully",
       data: {
-        donations: withEligibility(
-          withDistance.slice((page - 1) * limit, page * limit),
-        ),
-        total: withDistance.length,
+        donations: withEligibility(rows as unknown as IEligibilityDonation[]),
+        total: result?.total[0]?.count ?? 0,
         page,
         limit,
         safetyNote: SAFETY_LIMIT_NOTE,
@@ -296,8 +316,12 @@ class DonationService {
       "lng",
     ]);
 
-    if (Object.keys(body).some((field) => MATERIAL_FIELDS.has(field))) {
-      const openRequests = await RequestModel.countDocuments({
+    const touchesMaterial = Object.keys(body).some((field) =>
+      MATERIAL_FIELDS.has(field),
+    );
+
+    const countOpenRequests = (): Promise<number> =>
+      RequestModel.countDocuments({
         donationId: donation._id,
         status: {
           $in: [
@@ -308,11 +332,10 @@ class DonationService {
         },
       });
 
-      if (openRequests > 0)
-        throw new BadRequestsExceptions(
-          "This donation has open requests. Reject or cancel them before changing the quantity, category, dates, storage type or location",
-        );
-    }
+    if (touchesMaterial && (await countOpenRequests()) > 0)
+      throw new BadRequestsExceptions(
+        "This donation has open requests. Reject or cancel them before changing the quantity, category, dates, storage type or location",
+      );
 
     // التواريخ بتتدمج مع الموجودة وبعدين بنتأكد من الترتيب، عشان تعديل تاريخ
     // واحد بس مايكسرش الباقي
@@ -335,8 +358,17 @@ class DonationService {
 
     const { lat, lng, ...rest } = body;
 
-    const updated = await DonationModel.findByIdAndUpdate(
-      donationId,
+    // التعديل مشروط بنفس نسخة التبرع اللي قريناها (__v)، فلو حد غيّره في نفس
+    // اللحظة مانكتبش فوقه
+    const previous = donation.toObject();
+
+    const updated = await DonationModel.findOneAndUpdate(
+      {
+        _id: donationId,
+        __v: donation.__v,
+        status: DonationStatusEnum.Available,
+        freezedAt: { $exists: false },
+      },
       {
         ...rest,
         ...(lat !== undefined &&
@@ -348,6 +380,36 @@ class DonationService {
       },
       { new: true, runValidators: true },
     );
+
+    if (!updated)
+      throw new ConflictExceptions(
+        "This donation was changed or is no longer available, reload it and try again",
+      );
+
+    // جمعية ممكن تكون بعتت طلب بين الفحص والتعديل: لو حصل، بنرجّع القيم القديمة
+    // للحقول المؤثرة على المطابقة عشان الجمعية ماتقرّرش على بيانات اتغيرت
+    if (touchesMaterial && (await countOpenRequests()) > 0) {
+      await DonationModel.updateOne(
+        { _id: donationId },
+        {
+          $set: {
+            category: previous.category,
+            quantityKg: previous.quantityKg,
+            preparedAt: previous.preparedAt,
+            storageType: previous.storageType,
+            availableFrom: previous.availableFrom,
+            expiresAt: previous.expiresAt,
+            location: previous.location,
+            ...(previous.geo && { geo: previous.geo }),
+          },
+          $inc: { __v: 1 },
+        },
+      );
+
+      throw new ConflictExceptions(
+        "A request arrived while you were editing, the change was not applied",
+      );
+    }
 
     return res.status(200).json({
       status: "success",

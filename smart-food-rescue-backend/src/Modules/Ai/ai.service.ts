@@ -153,7 +153,10 @@ class AiService {
     const { title, description }: IClassifyDTO = req.body;
 
     // نفس ميزانية الساعة لكل مستخدم المستخدمة في الترشيحات
-    if (!isGeminiConfigured() || !takeGeminiBudget(req.user!._id.toString())) {
+    if (
+      !isGeminiConfigured() ||
+      !(await takeGeminiBudget(req.user!._id.toString()))
+    ) {
       return res.status(200).json({
         status: "success",
         message:
@@ -232,7 +235,7 @@ class AiService {
     if (
       isGeminiConfigured() &&
       baseline.length > 0 &&
-      takeGeminiBudget(req.user!._id.toString())
+      (await takeGeminiBudget(req.user!._id.toString()))
     ) {
       const hoursLeft = hoursLeftFromNow(donation.expiresAt);
 
@@ -334,7 +337,7 @@ class AiService {
     if (
       isGeminiConfigured() &&
       baseline.length > 0 &&
-      takeGeminiBudget(req.user!._id.toString())
+      (await takeGeminiBudget(req.user!._id.toString()))
     ) {
       const prompt = [
         "You help a charity choose food donations. The rule engine already ranked them; do not change the ranking and do not drop anyone.",

@@ -49,7 +49,7 @@ export const createSession = async ({
 
   return {
     session,
-    accessToken: createAccessToken(user),
+    accessToken: createAccessToken(user, sessionId.toString()),
     refreshToken,
   };
 };
@@ -93,7 +93,10 @@ export const rotateSession = async ({
     throw new UnauthorizedExceptions("Session expired, please sign in again");
   }
 
-  return { accessToken: createAccessToken(user), refreshToken };
+  return {
+    accessToken: createAccessToken(user, sessionId),
+    refreshToken,
+  };
 };
 
 export const revokeSession = async (sessionId: string): Promise<void> => {

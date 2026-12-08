@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { Types } from "mongoose";
 import { JwtPayload, Secret, sign, SignOptions, verify } from "jsonwebtoken";
 import { HUserDocument, UserModel } from "../../DB/Models/user.model";
+import { SessionModel } from "../../DB/Models/session.model";
 import { RoleEnum } from "../enums/user.enum";
 import { env } from "../../Config/config.service";
 import {
@@ -16,7 +18,7 @@ export enum TokenTypeEnum {
 export interface ITokenPayload extends JwtPayload {
   _id: string;
   role: RoleEnum;
-  // رقم الجلسة، بيبقى في الـ refresh token بس
+  // رقم الجلسة: موجود في الـ access والـ refresh، وكل طلب بيتأكد إن الجلسة لسه شغالة
   sid?: string;
 }
 
@@ -55,9 +57,14 @@ const getSignature = (type: TokenTypeEnum, role: RoleEnum): string => {
 
 const allRoles: RoleEnum[] = [RoleEnum.Admin, RoleEnum.Charity, RoleEnum.Donor];
 
-export const createAccessToken = (user: HUserDocument): string =>
+// الـ access token مربوط بالجلسة برضه، فلما الجلسة تتقفل (logout أو تغيير باسورد)
+// التوكن بيبطل شغال فورًا مش بعد ما مدته تخلص
+export const createAccessToken = (
+  user: HUserDocument,
+  sessionId: string,
+): string =>
   generateToken({
-    payload: { _id: user._id.toString(), role: user.role },
+    payload: { _id: user._id.toString(), role: user.role, sid: sessionId },
     secret: getSignature(TokenTypeEnum.Access, user.role),
     options: { expiresIn: env.ACCESS_TOKEN_EXPIRES_IN },
   });
@@ -112,6 +119,24 @@ export const decodeTokenValue = async ({
 
   if (user.blockedAt) {
     throw new UnauthorizedExceptions("Account is blocked");
+  }
+
+  // توكنات الـ access لازم تبقى مربوطة بجلسة شغالة. التوكن القديم من غير sid
+  // بيترفض، والفرونت بيجدد تلقائيًا من الـ refresh token
+  if (tokenType === TokenTypeEnum.Access) {
+    if (!decoded.sid || !Types.ObjectId.isValid(decoded.sid)) {
+      throw new UnauthorizedExceptions("invalid or expired token");
+    }
+
+    const activeSession = await SessionModel.exists({
+      _id: decoded.sid,
+      userId: user._id,
+      revokedAt: { $exists: false },
+    });
+
+    if (!activeSession) {
+      throw new UnauthorizedExceptions("Session expired, please sign in again");
+    }
   }
 
   return { user, decoded };

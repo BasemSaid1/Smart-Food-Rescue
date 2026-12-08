@@ -22,6 +22,7 @@ import {
   revokeSession,
   rotateSession,
 } from "../../Utils/security/session";
+import { sendResetPasswordEmail } from "../../Utils/email/mailer";
 import {
   REFRESH_COOKIE,
   clearAuthCookies,
@@ -220,13 +221,29 @@ class AuthService {
 
       resetToken = token;
 
-      const frontend = (env.WHITELIST ?? "").split(",")[0]?.trim();
-      const base = frontend || "http://localhost:5173";
-      // الرابط بيتطبع في التطوير بس، مش في الـ production
-      if (env.MODE !== "PRODUCTION")
-        console.log(
-          `[resetPassword] link for ${email}: ${base}/reset-password?token=${token} (valid 30 minutes)`,
-        );
+      const base =
+        env.FRONTEND_URL ||
+        (env.WHITELIST ?? "").split(",")[0]?.trim() ||
+        "http://localhost:5173";
+      const link = `${base}/reset-password?token=${token}`;
+      const minutes = RESET_TOKEN_TTL_MS / 60000;
+
+      // الإرسال في الخلفية، عشان وقت الرد مايكشفش إن الإيميل مسجل ولا لأ
+      void sendResetPasswordEmail({ to: email, link, minutes })
+        .then((sent) => {
+          // من غير SMTP: الرابط بيتطبع في التطوير بس، ومش في الـ production
+          if (!sent && env.MODE !== "PRODUCTION")
+            console.log(
+              `[resetPassword] SMTP not configured, link for ${email}: ${link} (valid ${minutes} minutes)`,
+            );
+          if (!sent && env.MODE === "PRODUCTION")
+            console.warn(
+              "[resetPassword] SMTP is not configured, no email sent",
+            );
+        })
+        .catch((error: unknown) => {
+          console.error("[resetPassword] sending the email failed", error);
+        });
     }
 
     // نفس الرد سواء الإيميل موجود أو لا، عشان محدش يعرف مين مسجل

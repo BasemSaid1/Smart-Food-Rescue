@@ -129,6 +129,24 @@ class RequestService {
       throw error;
     });
 
+    // لو التبرع اتعدّل أو اتحجز بين قراءته وإنشاء الطلب، بنمسح الطلب. كده
+    // الجمعية مابتبعتش طلب على بيانات قديمة، وتعديل التبرع ماينجحش جنب طلب مفتوح
+    const after = await DonationModel.findById(donation._id)
+      .select("status freezedAt __v")
+      .lean();
+
+    if (
+      !after ||
+      after.__v !== donation.__v ||
+      after.status !== DonationStatusEnum.Available ||
+      after.freezedAt
+    ) {
+      await RequestModel.deleteOne({ _id: request._id });
+      throw new ConflictExceptions(
+        "This donation changed while your request was being sent, please review it and try again",
+      );
+    }
+
     notificationEvents.emit("requestNew", {
       to: donation.createdBy,
       sender: req.user!,
@@ -469,26 +487,9 @@ class RequestService {
 
     const now = new Date();
 
-    const updated = await RequestModel.findOneAndUpdate(
-      { _id: requestId, status: RequestStatusEnum.PickedUp },
-      {
-        status: RequestStatusEnum.Delivered,
-        $push: {
-          timeline: {
-            status: RequestStatusEnum.Delivered,
-            at: now,
-            by: req.user!._id,
-          },
-        },
-        $unset: { openKey: 1 },
-      },
-      { new: true },
-    );
-
-    if (!updated)
-      throw new BadRequestsExceptions("Request must be picked up first");
-
-    // التبرع بيتقفل بس لو لسه محجوز لنفس الجمعية
+    // مافيش transactions على مونجو standalone، فبنقفل التبرع الأول (بشرط إنه
+    // محجوز للجمعية دي)، وبعدين نحدّث الطلب. لو التاني فشل بنرجّع التبرع زي
+    // ما كان. ولو الرجوع نفسه فشل، مهمة reconcile بتصلّح الحالة.
     const donation = await DonationModel.findOneAndUpdate(
       {
         _id: request.donationId,
@@ -505,19 +506,67 @@ class RequestService {
     );
 
     if (!donation)
-      console.error(
-        `deliver: donation ${request.donationId.toString()} was not Reserved for charity ${request.charityId.toString()}`,
+      throw new BadRequestsExceptions(
+        "This donation is not reserved for your charity anymore",
       );
 
-    if (donation) {
-      notificationEvents.emit("requestDelivered", {
-        to: request.donorId,
-        sender: req.user!,
-        donationId: donation._id,
-        requestId: request._id,
-        title: donation.title,
-      });
+    const reopenDonation = async (): Promise<void> => {
+      try {
+        await DonationModel.updateOne(
+          {
+            _id: request.donationId,
+            status: DonationStatusEnum.Completed,
+            acceptedBy: request.charityId,
+            completedAt: now,
+          },
+          {
+            $set: { status: DonationStatusEnum.Reserved },
+            $unset: { completedAt: true },
+          },
+        );
+      } catch (error) {
+        console.error(
+          `deliver: could not reopen donation ${request.donationId.toString()}, reconcile will fix it`,
+          error,
+        );
+      }
+    };
+
+    let updated: Awaited<ReturnType<typeof RequestModel.findOneAndUpdate>>;
+
+    try {
+      updated = await RequestModel.findOneAndUpdate(
+        { _id: requestId, status: RequestStatusEnum.PickedUp },
+        {
+          status: RequestStatusEnum.Delivered,
+          $push: {
+            timeline: {
+              status: RequestStatusEnum.Delivered,
+              at: now,
+              by: req.user!._id,
+            },
+          },
+          $unset: { openKey: 1 },
+        },
+        { new: true },
+      );
+    } catch (error) {
+      await reopenDonation();
+      throw error;
     }
+
+    if (!updated) {
+      await reopenDonation();
+      throw new BadRequestsExceptions("Request must be picked up first");
+    }
+
+    notificationEvents.emit("requestDelivered", {
+      to: request.donorId,
+      sender: req.user!,
+      donationId: donation._id,
+      requestId: request._id,
+      title: donation.title,
+    });
 
     return res.status(200).json({
       status: "success",
@@ -572,18 +621,26 @@ class RequestService {
         "This request cannot be cancelled anymore",
       );
 
-    // لو التبرع كان محجوز للجمعية دي يرجع متاح تاني
-    await DonationModel.updateOne(
-      {
-        _id: request.donationId,
-        status: DonationStatusEnum.Reserved,
-        acceptedBy: request.charityId,
-      },
-      {
-        $set: { status: DonationStatusEnum.Available },
-        $unset: { acceptedBy: true },
-      },
-    );
+    // لو التبرع كان محجوز للجمعية دي يرجع متاح تاني. لو الخطوة دي فشلت الطلب
+    // يفضل ملغي، ومهمة reconcile بترجّع التبرع المتاح بعد دقيقتين
+    try {
+      await DonationModel.updateOne(
+        {
+          _id: request.donationId,
+          status: DonationStatusEnum.Reserved,
+          acceptedBy: request.charityId,
+        },
+        {
+          $set: { status: DonationStatusEnum.Available },
+          $unset: { acceptedBy: true },
+        },
+      );
+    } catch (error) {
+      console.error(
+        `cancel: could not release donation ${request.donationId.toString()}, reconcile will fix it`,
+        error,
+      );
+    }
 
     const donation = await DonationModel.findById(request.donationId);
 
