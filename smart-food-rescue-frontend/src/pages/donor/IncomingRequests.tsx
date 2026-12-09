@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, errorMessage } from "../../lib/api";
 import type { Donation, FoodRequest, User } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
-import { formatDateTime, personName } from "../../lib/format";
+import { distanceLabel, formatDateTime, personName } from "../../lib/format";
 
 export const IncomingRequests = () => {
   const [requests, setRequests] = useState<FoodRequest[]>([]);
@@ -46,7 +47,8 @@ export const IncomingRequests = () => {
       <div>
         <h1 className="text-xl font-semibold">Incoming requests</h1>
         <p className="text-sm text-slate-500">
-          Accept the charity that can collect the food in time.
+          Accept the charity that can collect the food in time. The distance is
+          measured from your pickup point to the charity address.
         </p>
       </div>
 
@@ -64,17 +66,37 @@ export const IncomingRequests = () => {
         {requests.map((request) => {
           const donation = request.donationId as Donation;
           const charity = request.charityId as User;
+          const away = distanceLabel(request.distanceKm);
 
           return (
             <div key={request._id} className="card">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <p className="font-medium">{donation?.title ?? "Donation"}</p>
                   <p className="text-sm text-slate-500">
                     {personName(charity)} - {charity?.address ?? "no address"}
                   </p>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                    {away ? (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                        {away} from the pickup point
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
+                        Distance unknown, the charity has no location saved
+                      </span>
+                    )}
+                    {charity?.phone ? <span>Phone: {charity.phone}</span> : null}
+                    {donation?.pickupAddress ? (
+                      <span className="truncate">
+                        Pickup: {donation.pickupAddress}
+                      </span>
+                    ) : null}
+                  </div>
+
                   {request.note ? (
-                    <p className="mt-1 text-sm text-slate-600">
+                    <p className="mt-2 text-sm text-slate-600">
                       "{request.note}"
                     </p>
                   ) : null}
@@ -82,9 +104,19 @@ export const IncomingRequests = () => {
                 <StatusBadge status={request.status} />
               </div>
 
-              <p className="mt-2 text-xs text-slate-400">
-                Requested {formatDateTime(request.createdAt)}
-              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <p className="text-xs text-slate-400">
+                  Requested {formatDateTime(request.createdAt)}
+                </p>
+                {donation?._id ? (
+                  <Link
+                    to={`/donor/donations/${donation._id}`}
+                    className="text-xs text-brand-700 hover:underline"
+                  >
+                    Open donation
+                  </Link>
+                ) : null}
+              </div>
 
               {request.status === "Pending" ? (
                 <div className="mt-3 flex gap-2">

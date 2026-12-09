@@ -112,6 +112,8 @@ export interface FoodRequest {
   rejectionReason?: string;
   timeline: TimelineEntry[];
   createdAt: string;
+  // المسافة بين الجمعية ومكان الاستلام، الباك إند بيحسبها
+  distanceKm?: number | null;
 }
 
 export interface Notification {

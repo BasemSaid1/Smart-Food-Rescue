@@ -30,6 +30,13 @@ export const timeLeft = (value?: string): string => {
   return `${minutes}m left`;
 };
 
+// "6 km away" أو "600 m away"، وnull لو المسافة مش معروفة
+export const distanceLabel = (km?: number | null): string | null => {
+  if (typeof km !== "number" || !Number.isFinite(km)) return null;
+  if (km < 1) return `${Math.max(50, Math.round(km * 1000))} m away`;
+  return `${km.toFixed(1)} km away`;
+};
+
 export const personName = (person?: {
   firstName?: string;
   lastName?: string;

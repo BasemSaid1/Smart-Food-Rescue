@@ -5,7 +5,7 @@ import { useAuth } from "../../lib/auth";
 import type { Donation } from "../../types";
 import { CATEGORIES, STORAGE_TYPES } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
-import { timeLeft } from "../../lib/format";
+import { distanceLabel, timeLeft } from "../../lib/format";
 
 export const CharityBrowse = () => {
   const { user } = useAuth();
@@ -148,6 +148,20 @@ export const CharityBrowse = () => {
         </div>
       </div>
 
+      {user && !user.location ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <p className="font-medium">
+            Your charity has no location saved, so distances are hidden.
+          </p>
+          <p className="mt-1 text-xs">
+            Add it once and every donation will show how far it is from you.
+          </p>
+          <Link to="/profile" className="mt-2 inline-block text-xs font-medium underline">
+            Set your location
+          </Link>
+        </div>
+      ) : null}
+
       {error ? <ErrorBox message={error} /> : null}
       {loading ? <Spinner /> : null}
 
@@ -176,8 +190,8 @@ export const CharityBrowse = () => {
             </p>
             <p className="mt-3 text-xs text-slate-500">
               {timeLeft(donation.expiresAt)}
-              {typeof donation.distanceKm === "number"
-                ? ` - ${donation.distanceKm} km away`
+              {distanceLabel(donation.distanceKm)
+                ? ` - ${distanceLabel(donation.distanceKm)}`
                 : ""}
               {` - ${donation.storageType} storage`}
             </p>

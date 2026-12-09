@@ -320,6 +320,31 @@ class AiService {
       );
     }
 
+    // من غير موقع للجمعية مفيش مسافة تتحسب، والترتيب كله بيتوقف على المسافة،
+    // فبنقولها صريح بدل ما نرجع قايمة فاضية من غير سبب
+    const charityLocation = req.user!.location;
+
+    const hasLocation =
+      charityLocation !== undefined &&
+      Number.isFinite(charityLocation.lat) &&
+      Number.isFinite(charityLocation.lng);
+
+    if (!hasLocation) {
+      return res.status(200).json({
+        status: "success",
+        message:
+          "Add your charity location first, the picks are ranked by distance from it",
+        data: {
+          source: "rules",
+          items: [],
+          baseline: [],
+          rejected: [],
+          needsLocation: true,
+          safetyNote: SAFETY_LIMIT_NOTE,
+        },
+      });
+    }
+
     // أقرب 50 تبرع بفهرس 2dsphere و $geoNear، بعدين القواعد بترتبهم
     const donations = await findDonationCandidates({
       near: req.user!.location ?? undefined,
@@ -395,6 +420,7 @@ class AiService {
         items: enriched,
         baseline,
         rejected,
+        needsLocation: false,
         safetyNote: SAFETY_LIMIT_NOTE,
       },
     });

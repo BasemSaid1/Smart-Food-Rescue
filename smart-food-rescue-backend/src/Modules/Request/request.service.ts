@@ -19,11 +19,33 @@ import {
 } from "../../Utils/enums/donation.enum";
 import { RoleEnum, VerificationStatusEnum } from "../../Utils/enums/user.enum";
 import { evaluateEligibility } from "../../Utils/ai/eligibility";
+import { distanceInKm } from "../../Utils/geo/distance";
 import { notificationEvents } from "../../Utils/events/notification.events";
 import { Types } from "mongoose";
 
 const donationFields =
   "title quantityKg category pickupAddress location expiresAt status images";
+
+const pointOf = (value: unknown): { lat: number; lng: number } | null => {
+  if (!value || typeof value !== "object") return null;
+
+  const point = value as { lat?: unknown; lng?: unknown };
+
+  return typeof point.lat === "number" &&
+    typeof point.lng === "number" &&
+    Number.isFinite(point.lat) &&
+    Number.isFinite(point.lng)
+    ? { lat: point.lat, lng: point.lng }
+    : null;
+};
+
+// المسافة بين نقطتين معروفتين، أو null لو واحدة منهم ناقصة
+const distanceBetween = (a: unknown, b: unknown): number | null => {
+  const from = pointOf(a);
+  const to = pointOf(b);
+
+  return from && to ? distanceInKm({ from, to }) : null;
+};
 
 // الطلب المفتوح بس هو اللي بياخد openKey، ولما يتقفل بيتشال
 const openKeyOf = (donationId: string, charityId: Types.ObjectId): string =>
@@ -185,10 +207,21 @@ class RequestService {
       RequestModel.countDocuments(filter),
     ]);
 
+    // الجمعية بتشوف كل طلب بعيد عنها قد إيه عن مكان الاستلام
+    const rows = (requests as unknown as Array<Record<string, unknown>>).map(
+      (request) => ({
+        ...request,
+        distanceKm: distanceBetween(
+          req.user!.location,
+          (request.donationId as { location?: unknown } | null)?.location,
+        ),
+      }),
+    );
+
     return res.status(200).json({
       status: "success",
       message: "Requests Retrieved Successfully",
-      data: { requests, total, page, limit },
+      data: { requests: rows, total, page, limit },
     });
   };
 
@@ -209,7 +242,7 @@ class RequestService {
         .populate("donationId", donationFields)
         .populate(
           "charityId",
-          "firstName lastName organizationName address phone capacityKg",
+          "firstName lastName organizationName address phone capacityKg location",
         )
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
@@ -218,10 +251,21 @@ class RequestService {
       RequestModel.countDocuments(filter),
     ]);
 
+    // المتبرع بيشوف الجمعية اللي طلبت بعيدة قد إيه عن مكان الاستلام
+    const rows = (requests as unknown as Array<Record<string, unknown>>).map(
+      (request) => ({
+        ...request,
+        distanceKm: distanceBetween(
+          (request.donationId as { location?: unknown } | null)?.location,
+          (request.charityId as { location?: unknown } | null)?.location,
+        ),
+      }),
+    );
+
     return res.status(200).json({
       status: "success",
       message: "Requests Retrieved Successfully",
-      data: { requests, total, page, limit },
+      data: { requests: rows, total, page, limit },
     });
   };
 
@@ -244,15 +288,26 @@ class RequestService {
       .populate("donationId", donationFields)
       .populate(
         "charityId",
-        "firstName lastName organizationName address phone",
+        "firstName lastName organizationName address phone location",
       )
       .populate("donorId", "firstName lastName organizationName address phone")
       .lean();
 
+    const row = request as unknown as {
+      donationId?: { location?: unknown } | null;
+      charityId?: { location?: unknown } | null;
+    };
+
     return res.status(200).json({
       status: "success",
       message: "Request Retrieved Successfully",
-      data: { request },
+      data: {
+        request,
+        distanceKm: distanceBetween(
+          row.charityId?.location,
+          row.donationId?.location,
+        ),
+      },
     });
   };
 

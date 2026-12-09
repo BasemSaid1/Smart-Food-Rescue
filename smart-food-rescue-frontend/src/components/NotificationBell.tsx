@@ -3,6 +3,9 @@ import { api, errorMessage } from "../lib/api";
 import type { Notification } from "../types";
 import { formatDateTime } from "../lib/format";
 
+const POLL_MS = 20000;
+const MAX_POLL_MS = 120000;
+
 export const NotificationBell = () => {
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
@@ -10,19 +13,58 @@ export const NotificationBell = () => {
   const [error, setError] = useState("");
   const container = useRef<HTMLDivElement>(null);
 
-  const loadUnread = useCallback(async () => {
+  // بيرجع false لو الطلب فشل (الباك إند بيعيد التشغيل مثلًا) بدل ما يمسح العداد
+  const loadUnread = useCallback(async (): Promise<boolean> => {
     try {
       const response = await api<{ unread: number }>("/notifications/unread");
       setUnread(response.data.unread);
+      return true;
     } catch {
-      setUnread(0);
+      return false;
     }
   }, []);
 
   useEffect(() => {
-    void loadUnread();
-    const timer = setInterval(() => void loadUnread(), 20000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let stopped = false;
+
+    const schedule = (delay: number) => {
+      if (stopped) return;
+      timer = setTimeout(() => void tick(), delay);
+    };
+
+    const tick = async () => {
+      if (stopped) return;
+
+      // تاب مش ظاهر = مفيش داعي نسأل
+      if (document.hidden) {
+        schedule(POLL_MS);
+        return;
+      }
+
+      const ok = await loadUnread();
+
+      failures = ok ? 0 : failures + 1;
+      schedule(ok ? POLL_MS : Math.min(POLL_MS * 2 ** failures, MAX_POLL_MS));
+    };
+
+    void tick();
+
+    const onVisible = () => {
+      if (document.hidden) return;
+      failures = 0;
+      if (timer) clearTimeout(timer);
+      void tick();
+    };
+
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [loadUnread]);
 
   useEffect(() => {
@@ -63,9 +105,24 @@ export const NotificationBell = () => {
       <button
         type="button"
         onClick={() => void openPanel()}
-        className="relative rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm hover:bg-slate-50"
+        aria-label="Notifications"
+        className="relative rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm hover:bg-slate-50"
       >
-        Notifications
+        <span className="flex items-center gap-1.5">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+          </svg>
+          <span className="hidden sm:inline">Notifications</span>
+        </span>
         {unread > 0 ? (
           <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-semibold text-white">
             {unread}
@@ -74,7 +131,7 @@ export const NotificationBell = () => {
       </button>
 
       {open ? (
-        <div className="absolute right-0 z-20 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+        <div className="absolute right-0 z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm font-semibold">Notifications</span>
             <button

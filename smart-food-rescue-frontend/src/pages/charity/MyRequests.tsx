@@ -3,7 +3,7 @@ import { api, errorMessage } from "../../lib/api";
 import type { Donation, FoodRequest } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
-import { formatDateTime } from "../../lib/format";
+import { formatDateTime, distanceLabel } from "../../lib/format";
 
 export const MyRequests = () => {
   const [requests, setRequests] = useState<FoodRequest[]>([]);
@@ -63,6 +63,7 @@ export const MyRequests = () => {
       <div className="space-y-3">
         {requests.map((request) => {
           const donation = request.donationId as Donation;
+          const away = distanceLabel(request.distanceKm);
 
           return (
             <div key={request._id} className="card">
@@ -73,6 +74,13 @@ export const MyRequests = () => {
                     {donation?.quantityKg ?? "-"} kg -{" "}
                     {donation?.pickupAddress ?? ""}
                   </p>
+                  {away ? (
+                    <p className="mt-1 text-xs text-slate-500">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                        {away} from your charity
+                      </span>
+                    </p>
+                  ) : null}
                 </div>
                 <StatusBadge status={request.status} />
               </div>

@@ -3,8 +3,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ErrorBox } from "../components/Spinner";
+import { MapPicker } from "../components/MapPicker";
 import { CATEGORIES } from "../types";
 import type { FoodCategory } from "../types";
+
+const CAIRO = { lat: 30.0444, lng: 31.2357 };
 
 export const Signup = () => {
   const { login } = useAuth();
@@ -20,9 +23,10 @@ export const Signup = () => {
     phone: "",
     address: "",
     organizationName: "",
+    registrationNumber: "",
     capacityKg: 50,
-    lat: 30.0444,
-    lng: 31.2357,
+    lat: CAIRO.lat,
+    lng: CAIRO.lng,
   });
   const [acceptedCategories, setAcceptedCategories] = useState<FoodCategory[]>([
     ...CATEGORIES,
@@ -36,6 +40,12 @@ export const Signup = () => {
   const submitForm = async (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
+
+    if (!Number.isFinite(form.lat) || !Number.isFinite(form.lng)) {
+      setError("Pick your place on the map first.");
+      return;
+    }
+
     setLoading(true);
     try {
       await api("/auth/signup", {
@@ -53,7 +63,11 @@ export const Signup = () => {
             organizationName: form.organizationName,
             capacityKg: Number(form.capacityKg),
             acceptedCategories,
+            ...(form.registrationNumber && {
+              registrationNumber: form.registrationNumber,
+            }),
           }),
+          // المكان اللي اختاره من الخريطة هو اللي بيتسجل مع الحساب
           location: { lat: Number(form.lat), lng: Number(form.lng) },
         },
       });
@@ -70,7 +84,7 @@ export const Signup = () => {
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-lg">
+      <div className="w-full max-w-2xl">
         <div className="mb-6 flex items-center gap-3">
           <img src="/leaf.svg" alt="" className="h-9 w-9" />
           <div>
@@ -81,189 +95,209 @@ export const Signup = () => {
           </div>
         </div>
 
-        <form onSubmit={submitForm} className="card space-y-4">
-          {error ? <ErrorBox message={error} /> : null}
+        <form onSubmit={submitForm} className="space-y-4">
+          <div className="card space-y-4">
+            {error ? <ErrorBox message={error} /> : null}
 
-          <div className="grid grid-cols-2 gap-2">
-            {(["Donor", "Charity"] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => setRole(option)}
-                className={`rounded-lg border px-3 py-2 text-sm ${
-                  role === option
-                    ? "border-brand-600 bg-brand-50 font-medium text-brand-700"
-                    : "border-slate-200 bg-white text-slate-600"
-                }`}
-              >
-                {option === "Donor"
-                  ? "I have food to donate"
-                  : "I am a charity"}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">First name</label>
-              <input
-                className="input"
-                value={form.firstName}
-                onChange={(event) => update("firstName", event.target.value)}
-                required
-              />
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(["Donor", "Charity"] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setRole(option)}
+                  className={`rounded-lg border px-3 py-2 text-sm ${
+                    role === option
+                      ? "border-brand-600 bg-brand-50 font-medium text-brand-700"
+                      : "border-slate-200 bg-white text-slate-600"
+                  }`}
+                >
+                  {option === "Donor"
+                    ? "I have food to donate"
+                    : "I am a charity"}
+                </button>
+              ))}
             </div>
-            <div>
-              <label className="label">Last name</label>
-              <input
-                className="input"
-                value={form.lastName}
-                onChange={(event) => update("lastName", event.target.value)}
-                required
-              />
-            </div>
-          </div>
 
-          {role === "Charity" ? (
-            <>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="label">Organization name</label>
-                  <input
-                    className="input"
-                    value={form.organizationName}
-                    onChange={(event) =>
-                      update("organizationName", event.target.value)
-                    }
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="label">Daily capacity (kg)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="input"
-                    value={form.capacityKg}
-                    onChange={(event) =>
-                      update("capacityKg", Number(event.target.value))
-                    }
-                  />
-                </div>
-              </div>
-
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="label">Food you accept</label>
-                <div className="flex flex-wrap gap-2">
-                  {CATEGORIES.map((category) => {
-                    const checked = acceptedCategories.includes(category);
-                    return (
-                      <button
-                        key={category}
-                        type="button"
-                        onClick={() =>
-                          setAcceptedCategories((current) =>
-                            checked
-                              ? current.filter((item) => item !== category)
-                              : [...current, category],
-                          )
-                        }
-                        className={`rounded-full border px-3 py-1 text-xs ${
-                          checked
-                            ? "border-brand-600 bg-brand-50 text-brand-700"
-                            : "border-slate-200 bg-white text-slate-600"
-                        }`}
-                      >
-                        {category}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Admin approval is needed before your charity can request food.
-                </p>
+                <label className="label">First name</label>
+                <input
+                  className="input"
+                  value={form.firstName}
+                  onChange={(event) => update("firstName", event.target.value)}
+                  required
+                />
               </div>
-            </>
-          ) : null}
+              <div>
+                <label className="label">Last name</label>
+                <input
+                  className="input"
+                  value={form.lastName}
+                  onChange={(event) => update("lastName", event.target.value)}
+                  required
+                />
+              </div>
+            </div>
 
-          <div>
-            <label className="label">Email</label>
-            <input
-              type="email"
-              className="input"
-              value={form.email}
-              onChange={(event) => update("email", event.target.value)}
-              required
+            {role === "Charity" ? (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="label">Organization name</label>
+                    <input
+                      className="input"
+                      value={form.organizationName}
+                      onChange={(event) =>
+                        update("organizationName", event.target.value)
+                      }
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Daily capacity (kg)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      className="input"
+                      value={form.capacityKg}
+                      onChange={(event) =>
+                        update("capacityKg", Number(event.target.value))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="label">
+                    Registration number (optional)
+                  </label>
+                  <input
+                    className="input"
+                    value={form.registrationNumber}
+                    onChange={(event) =>
+                      update("registrationNumber", event.target.value)
+                    }
+                    placeholder="The charity registration number, if you have one"
+                  />
+                </div>
+
+                <div>
+                  <label className="label">Food you accept</label>
+                  <div className="flex flex-wrap gap-2">
+                    {CATEGORIES.map((category) => {
+                      const checked = acceptedCategories.includes(category);
+                      return (
+                        <button
+                          key={category}
+                          type="button"
+                          onClick={() =>
+                            setAcceptedCategories((current) =>
+                              checked
+                                ? current.filter((item) => item !== category)
+                                : [...current, category],
+                            )
+                          }
+                          className={`rounded-full border px-3 py-1 text-xs ${
+                            checked
+                              ? "border-brand-600 bg-brand-50 text-brand-700"
+                              : "border-slate-200 bg-white text-slate-600"
+                          }`}
+                        >
+                          {category}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Admin approval is needed before your charity can request
+                    food.
+                  </p>
+                </div>
+              </>
+            ) : null}
+
+            <div>
+              <label className="label">Email</label>
+              <input
+                type="email"
+                className="input"
+                value={form.email}
+                onChange={(event) => update("email", event.target.value)}
+                required
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="label">Password</label>
+                <input
+                  type="password"
+                  className="input"
+                  value={form.password}
+                  onChange={(event) => update("password", event.target.value)}
+                  required
+                  minLength={8}
+                />
+              </div>
+              <div>
+                <label className="label">Confirm password</label>
+                <input
+                  type="password"
+                  className="input"
+                  value={form.confirmPassword}
+                  onChange={(event) =>
+                    update("confirmPassword", event.target.value)
+                  }
+                  required
+                  minLength={8}
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="label">Phone (optional)</label>
+                <input
+                  className="input"
+                  value={form.phone}
+                  onChange={(event) => update("phone", event.target.value)}
+                  placeholder="01xxxxxxxxx"
+                />
+              </div>
+              <div>
+                <label className="label">Address</label>
+                <input
+                  className="input"
+                  value={form.address}
+                  onChange={(event) => update("address", event.target.value)}
+                  placeholder="Filled from the map when you pick a place"
+                  required
+                  minLength={3}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="card space-y-3">
+            <div>
+              <p className="font-medium">Your place on the map</p>
+              <p className="text-sm text-slate-500">
+                {role === "Charity"
+                  ? "This is your charity address. Donations are ranked for you by distance from this point."
+                  : "This is where charities will collect the food. It is saved with your account and used for every donation."}
+              </p>
+            </div>
+
+            <MapPicker
+              lat={form.lat}
+              lng={form.lng}
+              hint="Search your area, tap the map or drag the pin. Whatever the pin sits on is what gets saved."
+              onChange={(lat, lng, label) => {
+                update("lat", lat);
+                update("lng", lng);
+                if (label && !form.address) update("address", label);
+              }}
             />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Password</label>
-              <input
-                type="password"
-                className="input"
-                value={form.password}
-                onChange={(event) => update("password", event.target.value)}
-                required
-                minLength={8}
-              />
-            </div>
-            <div>
-              <label className="label">Confirm password</label>
-              <input
-                type="password"
-                className="input"
-                value={form.confirmPassword}
-                onChange={(event) =>
-                  update("confirmPassword", event.target.value)
-                }
-                required
-                minLength={8}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Phone (optional)</label>
-              <input
-                className="input"
-                value={form.phone}
-                onChange={(event) => update("phone", event.target.value)}
-              />
-            </div>
-            <div>
-              <label className="label">Address (optional)</label>
-              <input
-                className="input"
-                value={form.address}
-                onChange={(event) => update("address", event.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Latitude</label>
-              <input
-                type="number"
-                step="0.000001"
-                className="input"
-                value={form.lat}
-                onChange={(event) => update("lat", Number(event.target.value))}
-              />
-            </div>
-            <div>
-              <label className="label">Longitude</label>
-              <input
-                type="number"
-                step="0.000001"
-                className="input"
-                value={form.lng}
-                onChange={(event) => update("lng", Number(event.target.value))}
-              />
-            </div>
           </div>
 
           <button className="btn-primary w-full" disabled={loading}>

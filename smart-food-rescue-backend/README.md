@@ -145,6 +145,31 @@ index. `GET /api/v1/ai/donations` finds the nearest candidates with `$geoNear`
 and then ranks them with the rules engine; `distanceInKm` (Haversine) is still
 used for the score and for display.
 
+## Reading the terminal while developing
+
+Two lines look like errors and are not:
+
+- `[gemini] unavailable (status 503) after 2 attempt(s), using the built-in rules`.
+  `503` means Google's side is overloaded or the model is temporarily out of
+  capacity. It is not the key and not the code: the call is retried once, then
+  the rules engine answers and everything keeps working. If it happens often,
+  put another `GEMINI_MODEL` in `Config/dev.env`.
+- `http proxy error: /api/v1/notifications/unread ... ECONNREFUSED`.
+  `npm run dev` restarts the API on every save, so for a second or two nothing
+  listens on port 3650. The browser polls notifications every 20 seconds and one
+  poll landed in that gap. The bell now backs off when the API is down instead
+  of retrying every 20 seconds.
+
+## Where a place is saved
+
+Signup asks for the location on a map and saves that pin with the account: the
+`location` pair plus the GeoJSON `geo` point used by `$geoNear`. The same picker
+is on `PATCH /api/v1/users/profile`, so a charity can move its pin later from
+the **My Profile** page. A charity with no location cannot be ranked: `GET
+/api/v1/ai/donations` answers with `needsLocation: true` and the screen links to
+the profile page. Every distance shown on a donation or a request is a Haversine
+distance between those saved points.
+
 ## Request lifecycle
 
 ```

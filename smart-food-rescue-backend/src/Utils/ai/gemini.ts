@@ -66,18 +66,23 @@ const callOnce = async (prompt: string): Promise<IAttempt> => {
 export const askGemini = async (prompt: string): Promise<string | null> => {
   if (!env.GEMINI_API_KEY) return null;
 
+  let lastReason = "no attempt";
+
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const result = await callOnce(prompt);
 
     if (result.text) return result.text;
 
-    console.error(
-      `gemini attempt ${attempt}/${MAX_ATTEMPTS} failed : ${result.reason}`,
-    );
+    lastReason = result.reason;
 
-    if (!result.retryable) return null;
+    if (!result.retryable) break;
     if (attempt < MAX_ATTEMPTS) await sleep(400 * attempt);
   }
+
+  // سطر واحد بس في التيرمنال: السبب واضح والموقع بيكمل بالقواعد
+  console.warn(
+    `[gemini] unavailable (${lastReason}) after ${MAX_ATTEMPTS} attempt(s), using the built-in rules`,
+  );
 
   return null;
 };

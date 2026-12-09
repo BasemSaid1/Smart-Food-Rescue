@@ -125,15 +125,31 @@ class DonationService {
 
     if (!donation) throw new NotFoundExceptions("Donation Not Found");
 
+    const viewer = req.user!;
+
     const eligibility =
-      req.user!.role === RoleEnum.Charity
-        ? evaluateEligibility({ donation, charity: req.user! })
+      viewer.role === RoleEnum.Charity
+        ? evaluateEligibility({ donation, charity: viewer })
+        : null;
+
+    // الجمعية بتشوف التبرع ده بعيد عنها قد إيه، عشان تقرر تقدر تستلمه ولا لأ
+    const donationLocation = (
+      donation as unknown as { location?: { lat: number; lng: number } }
+    ).location;
+
+    const distanceKm =
+      viewer.role === RoleEnum.Charity &&
+      viewer.location &&
+      donationLocation &&
+      Number.isFinite(donationLocation.lat) &&
+      Number.isFinite(donationLocation.lng)
+        ? distanceInKm({ from: viewer.location, to: donationLocation })
         : null;
 
     return res.status(200).json({
       status: "success",
       message: "Donation Retrieved Successfully",
-      data: { donation, eligibility, safetyNote: SAFETY_LIMIT_NOTE },
+      data: { donation, eligibility, distanceKm, safetyNote: SAFETY_LIMIT_NOTE },
     });
   };
 

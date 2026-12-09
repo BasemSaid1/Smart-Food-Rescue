@@ -17,6 +17,7 @@ import { CharityMap } from "./pages/charity/BrowseMap";
 import { CharityDonationDetail } from "./pages/charity/DonationDetail";
 import { MyRequests } from "./pages/charity/MyRequests";
 import { Recommendations } from "./pages/charity/Recommendations";
+import { Profile } from "./pages/Profile";
 import { AdminDashboard } from "./pages/admin/Dashboard";
 import { AdminUsers } from "./pages/admin/Users";
 import { AdminDonations } from "./pages/admin/Donations";
@@ -117,6 +118,15 @@ const App = () => (
         element={
           <ProtectedRoute roles={["Charity"]}>
             <Recommendations />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute roles={["Donor", "Charity", "Admin"]}>
+            <Profile />
           </ProtectedRoute>
         }
       />
