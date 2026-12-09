@@ -9,7 +9,7 @@ export const env = {
   PORT: Number(process.env.PORT) || 3650,
   MODE: (process.env.MODE || "DEVELOPMENT").trim().toUpperCase(),
   // عدد الـ proxies قدام السيرفر (Railway/Nginx = 1). 0 = مفيش proxy
-  TRUST_PROXY: Number(process.env.TRUST_PROXY) || 0,
+  TRUST_PROXY: Number(process.env.TRUST_PROXY ?? 0),
   APPLICATION_NAME: process.env.APPLICATION_NAME || "Smart Food Rescue",
   SALT: Number(process.env.SALT) || 12,
   // db
@@ -63,6 +63,10 @@ export const assertEnv = (): void => {
     throw new Error(
       `MODE must be DEVELOPMENT or PRODUCTION, got "${env.MODE}"`,
     );
+
+  if (!Number.isSafeInteger(env.TRUST_PROXY) || env.TRUST_PROXY < 0) {
+    throw new Error("TRUST_PROXY must be a non-negative safe integer");
+  }
 
   const missing = REQUIRED_KEYS.filter((key) => !env[key]);
 

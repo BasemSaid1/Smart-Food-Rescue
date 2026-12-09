@@ -11,9 +11,19 @@ const categorySchema = z.enum([
 
 const storageTypeSchema = z.enum(["Ambient", "Chilled", "Frozen"]);
 
-const tagsSchema = z
-  .array(z.string().trim().min(2).max(30))
-  .max(6, { error: "At most 6 tags" });
+const tagsSchema = z.preprocess(
+  (value) => {
+    if (typeof value === "string") {
+      return value
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean);
+    }
+
+    return value;
+  },
+  z.array(z.string().trim().min(2).max(30)).max(6, { error: "At most 6 tags" }),
+);
 
 const donationBodySchema = z.strictObject({
   title: z

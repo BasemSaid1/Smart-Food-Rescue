@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Types } from "mongoose";
 import { JwtPayload, Secret, sign, SignOptions, verify } from "jsonwebtoken";
+
 import { HUserDocument, UserModel } from "../../DB/Models/user.model";
+
 import { SessionModel } from "../../DB/Models/session.model";
 import { RoleEnum } from "../enums/user.enum";
 import { env } from "../../Config/config.service";
+
 import {
   BadRequestsExceptions,
   UnauthorizedExceptions,
@@ -18,7 +21,6 @@ export enum TokenTypeEnum {
 export interface ITokenPayload extends JwtPayload {
   _id: string;
   role: RoleEnum;
-  // رقم الجلسة: موجود في الـ access والـ refresh، وكل طلب بيتأكد إن الجلسة لسه شغالة
   sid?: string;
 }
 
@@ -48,34 +50,39 @@ const getSignature = (type: TokenTypeEnum, role: RoleEnum): string => {
   if (type === TokenTypeEnum.Access) {
     if (role === RoleEnum.Admin) return env.ACCESS_ADMIN_SIGNATURE;
     if (role === RoleEnum.Charity) return env.ACCESS_CHARITY_SIGNATURE;
+
     return env.ACCESS_DONOR_SIGNATURE;
   }
+
   if (role === RoleEnum.Admin) return env.REFRESH_ADMIN_SIGNATURE;
   if (role === RoleEnum.Charity) return env.REFRESH_CHARITY_SIGNATURE;
+
   return env.REFRESH_DONOR_SIGNATURE;
 };
 
 const allRoles: RoleEnum[] = [RoleEnum.Admin, RoleEnum.Charity, RoleEnum.Donor];
 
-// الـ access token مربوط بالجلسة برضه، فلما الجلسة تتقفل (logout أو تغيير باسورد)
-// التوكن بيبطل شغال فورًا مش بعد ما مدته تخلص
 export const createAccessToken = (
   user: HUserDocument,
   sessionId: string,
 ): string =>
   generateToken({
-    payload: { _id: user._id.toString(), role: user.role, sid: sessionId },
+    payload: {
+      _id: user._id.toString(),
+      role: user.role,
+      sid: sessionId,
+    },
     secret: getSignature(TokenTypeEnum.Access, user.role),
-    options: { expiresIn: env.ACCESS_TOKEN_EXPIRES_IN },
+    options: {
+      expiresIn: env.ACCESS_TOKEN_EXPIRES_IN,
+    },
   });
 
-// الـ refresh token مربوط بجلسة، عشان نقدر نلغيه وندوّره
 export const createRefreshToken = (
   user: HUserDocument,
   sessionId: string,
 ): string =>
   generateToken({
-    // jti بيخلي كل توكن مختلف عن اللي قبله حتى لو اتولدوا في نفس الثانية
     payload: {
       _id: user._id.toString(),
       role: user.role,
@@ -83,7 +90,9 @@ export const createRefreshToken = (
       jti: randomUUID(),
     },
     secret: getSignature(TokenTypeEnum.Refresh, user.role),
-    options: { expiresIn: env.REFRESH_TOKEN_EXPIRES_IN },
+    options: {
+      expiresIn: env.REFRESH_TOKEN_EXPIRES_IN,
+    },
   });
 
 export const decodeTokenValue = async ({
@@ -92,7 +101,10 @@ export const decodeTokenValue = async ({
 }: {
   token: string | undefined;
   tokenType?: TokenTypeEnum;
-}): Promise<{ user: HUserDocument; decoded: ITokenPayload }> => {
+}): Promise<{
+  user: HUserDocument;
+  decoded: ITokenPayload;
+}> => {
   if (!token) {
     throw new UnauthorizedExceptions("missing access token");
   }
@@ -101,7 +113,11 @@ export const decodeTokenValue = async ({
 
   for (const role of allRoles) {
     try {
-      decoded = verifyToken({ token, secret: getSignature(tokenType, role) });
+      decoded = verifyToken({
+        token,
+        secret: getSignature(tokenType, role),
+      });
+
       break;
     } catch {
       continue;
@@ -113,6 +129,7 @@ export const decodeTokenValue = async ({
   }
 
   const user = await UserModel.findById(decoded._id);
+
   if (!user) {
     throw new BadRequestsExceptions("Account not found");
   }
@@ -121,8 +138,7 @@ export const decodeTokenValue = async ({
     throw new UnauthorizedExceptions("Account is blocked");
   }
 
-  // توكنات الـ access لازم تبقى مربوطة بجلسة شغالة. التوكن القديم من غير sid
-  // بيترفض، والفرونت بيجدد تلقائيًا من الـ refresh token
+  // التحقق من صلاحية الجلسة مع Access Token
   if (tokenType === TokenTypeEnum.Access) {
     if (!decoded.sid || !Types.ObjectId.isValid(decoded.sid)) {
       throw new UnauthorizedExceptions("invalid or expired token");
@@ -132,6 +148,9 @@ export const decodeTokenValue = async ({
       _id: decoded.sid,
       userId: user._id,
       revokedAt: { $exists: false },
+
+      // الإضافة المهمة: الجلسة لازم تكون لسه صالحة
+      expiresAt: { $gt: new Date() },
     });
 
     if (!activeSession) {
@@ -139,7 +158,10 @@ export const decodeTokenValue = async ({
     }
   }
 
-  return { user, decoded };
+  return {
+    user,
+    decoded,
+  };
 };
 
 export const decodeToken = async ({
@@ -148,7 +170,10 @@ export const decodeToken = async ({
 }: {
   authorization: string | undefined;
   tokenType?: TokenTypeEnum;
-}): Promise<{ user: HUserDocument; decoded: ITokenPayload }> => {
+}): Promise<{
+  user: HUserDocument;
+  decoded: ITokenPayload;
+}> => {
   if (!authorization) {
     throw new UnauthorizedExceptions("missing authorization header");
   }
@@ -159,5 +184,8 @@ export const decodeToken = async ({
     throw new UnauthorizedExceptions("invalid authorization format");
   }
 
-  return decodeTokenValue({ token, tokenType });
+  return decodeTokenValue({
+    token,
+    tokenType,
+  });
 };

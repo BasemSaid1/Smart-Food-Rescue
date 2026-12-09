@@ -1,19 +1,24 @@
 import { Request, Response } from "express";
+
 import {
   IForgotPasswordDTO,
   ILoginDTO,
   IResetPasswordDTO,
   ISignupDTO,
 } from "./auth.dto";
+
 import { UserModel } from "../../DB/Models/user.model";
+
 import {
   BadRequestsExceptions,
   ConflictExceptions,
-  NotFoundExceptions,
   UnauthorizedExceptions,
 } from "../../Utils/response/error.response";
+
 import { compareHash } from "../../Utils/security/hash";
+
 import { TokenTypeEnum, decodeTokenValue } from "../../Utils/security/token";
+
 import {
   createSession,
   hashToken,
@@ -22,31 +27,40 @@ import {
   revokeSession,
   rotateSession,
 } from "../../Utils/security/session";
+
 import { sendResetPasswordEmail } from "../../Utils/email/mailer";
+
 import {
   REFRESH_COOKIE,
   clearAuthCookies,
   parseCookies,
   setAuthCookies,
 } from "../../Utils/security/cookies";
+
 import { RoleEnum, VerificationStatusEnum } from "../../Utils/enums/user.enum";
+
 import { FoodCategoryEnum } from "../../Utils/enums/donation.enum";
 import { env } from "../../Config/config.service";
 
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
-// التوكن ممكن ييجي من الكوكي أو من البودي أو من الهيدر
+// التوكن ممكن ييجي من الكوكي أو البودي أو الهيدر
 const readRefreshToken = (req: Request): string | undefined => {
   const cookies = parseCookies(req.headers.cookie);
   const fromCookie = cookies[REFRESH_COOKIE];
+
   if (fromCookie) return fromCookie;
 
   const fromBody = (req.body as { refreshToken?: string } | undefined)
     ?.refreshToken;
+
   if (fromBody) return fromBody;
 
   const header = req.headers.authorization;
-  if (header?.startsWith("Bearer ")) return header.slice(7);
+
+  if (header?.startsWith("Bearer ")) {
+    return header.slice(7);
+  }
 
   return undefined;
 };
@@ -70,8 +84,13 @@ class AuthService {
       location,
     }: ISignupDTO = req.body;
 
-    const checkUserExists = await UserModel.findOne({ email }).select("email");
-    if (checkUserExists) throw new ConflictExceptions("Email already exists");
+    const checkUserExists = await UserModel.findOne({
+      email,
+    }).select("email");
+
+    if (checkUserExists) {
+      throw new ConflictExceptions("Email already exists");
+    }
 
     const [user] = await UserModel.create(
       [
@@ -81,23 +100,30 @@ class AuthService {
           email,
           password,
           role: role as RoleEnum,
+
           ...(phone && { phone }),
           ...(address && { address }),
           ...(organizationName && { organizationName }),
           ...(registrationNumber && { registrationNumber }),
           ...(location && { location }),
-          // الجمعية بتبدأ بحالة انتظار توثيق الأدمن
+
           ...(role === RoleEnum.Charity && {
             verificationStatus: VerificationStatusEnum.Pending,
+
             acceptedCategories:
               acceptedCategories && acceptedCategories.length > 0
                 ? (acceptedCategories as FoodCategoryEnum[])
                 : Object.values(FoodCategoryEnum),
-            ...(capacityKg !== undefined && { capacityKg }),
+
+            ...(capacityKg !== undefined && {
+              capacityKg,
+            }),
           }),
         },
       ],
-      { validateBeforeSave: true },
+      {
+        validateBeforeSave: true,
+      },
     );
 
     return res.status(201).json({
@@ -120,16 +146,20 @@ class AuthService {
 
     const user = await UserModel.findOne({ email });
 
-    // رسالة واحدة للإيميل الغلط والباسورد الغلط عشان مانكشفش الحسابات الموجودة،
-    // والتأكد من الحظر بعد الباسورد عشان نفس السبب
-    if (!user || !(await compareHash(password, user.password)))
+    if (!user || !(await compareHash(password, user.password))) {
       throw new UnauthorizedExceptions("Invalid email or password");
+    }
 
-    if (user.blockedAt) throw new BadRequestsExceptions("Account is blocked");
+    if (user.blockedAt) {
+      throw new BadRequestsExceptions("Account is blocked");
+    }
 
-    // جلسة جديدة، والتوكنز بتتحط في كوكيز HttpOnly وكمان بترجع في الرد
-    // عشان السكربتات والـ curl تفضل شغالة بـ Bearer
-    const credentials = await createSession({ user, req });
+    // التوكنز في HttpOnly Cookies فقط
+    const credentials = await createSession({
+      user,
+      req,
+    });
+
     setAuthCookies(res, credentials);
 
     await UserModel.updateOne({ _id: user._id }, { lastSeen: new Date() });
@@ -138,10 +168,6 @@ class AuthService {
       status: "success",
       message: "Done",
       data: {
-        credentials: {
-          accessToken: credentials.accessToken,
-          refreshToken: credentials.refreshToken,
-        },
         user,
       },
     });
@@ -150,15 +176,18 @@ class AuthService {
   refreshToken = async (req: Request, res: Response): Promise<Response> => {
     const token = readRefreshToken(req);
 
-    if (!token) throw new UnauthorizedExceptions("missing refresh token");
+    if (!token) {
+      throw new UnauthorizedExceptions("missing refresh token");
+    }
 
     const { user, decoded } = await decodeTokenValue({
       token,
       tokenType: TokenTypeEnum.Refresh,
     });
 
-    if (!decoded.sid)
+    if (!decoded.sid) {
       throw new UnauthorizedExceptions("Session expired, please sign in again");
+    }
 
     const credentials = await rotateSession({
       user,
@@ -171,7 +200,9 @@ class AuthService {
     return res.status(200).json({
       status: "success",
       message: "Done",
-      data: { credentials, user },
+      data: {
+        user,
+      },
     });
   };
 
@@ -184,9 +215,12 @@ class AuthService {
           token,
           tokenType: TokenTypeEnum.Refresh,
         });
-        if (decoded.sid) await revokeSession(decoded.sid);
+
+        if (decoded.sid) {
+          await revokeSession(decoded.sid);
+        }
       } catch {
-        // التوكن منتهي أو غلط: بنكمل ونمسح الكوكيز برضه
+        // التوكن منتهي أو غلط: بنكمل ونمسح الكوكيز
       }
     }
 
@@ -202,7 +236,9 @@ class AuthService {
   forgotPassword = async (req: Request, res: Response): Promise<Response> => {
     const { email }: IForgotPasswordDTO = req.body;
 
-    const user = await UserModel.findOne({ email }).select("email blockedAt");
+    const user = await UserModel.findOne({
+      email,
+    }).select("email blockedAt");
 
     let resetToken: string | undefined;
 
@@ -225,28 +261,34 @@ class AuthService {
         env.FRONTEND_URL ||
         (env.WHITELIST ?? "").split(",")[0]?.trim() ||
         "http://localhost:5173";
+
       const link = `${base}/reset-password?token=${token}`;
       const minutes = RESET_TOKEN_TTL_MS / 60000;
 
-      // الإرسال في الخلفية، عشان وقت الرد مايكشفش إن الإيميل مسجل ولا لأ
-      void sendResetPasswordEmail({ to: email, link, minutes })
+      void sendResetPasswordEmail({
+        to: email,
+        link,
+        minutes,
+      })
         .then((sent) => {
-          // من غير SMTP: الرابط بيتطبع في التطوير بس، ومش في الـ production
-          if (!sent && env.MODE !== "PRODUCTION")
+          if (!sent && env.MODE !== "PRODUCTION") {
             console.log(
               `[resetPassword] SMTP not configured, link for ${email}: ${link} (valid ${minutes} minutes)`,
             );
-          if (!sent && env.MODE === "PRODUCTION")
+          }
+
+          if (!sent && env.MODE === "PRODUCTION") {
             console.warn(
               "[resetPassword] SMTP is not configured, no email sent",
             );
+          }
         })
         .catch((error: unknown) => {
           console.error("[resetPassword] sending the email failed", error);
         });
     }
 
-    // نفس الرد سواء الإيميل موجود أو لا، عشان محدش يعرف مين مسجل
+    // نفس الرد سواء الإيميل موجود أو لا
     const data = env.MODE === "PRODUCTION" || !resetToken ? {} : { resetToken };
 
     return res.status(200).json({
@@ -260,27 +302,33 @@ class AuthService {
   resetPassword = async (req: Request, res: Response): Promise<Response> => {
     const { token, password }: IResetPasswordDTO = req.body;
 
-    // استهلاك ذري لمرة واحدة: التوكن بيتشال في نفس أمر البحث، فطلبين في نفس
-    // اللحظة مايعدّوش الاتنين
+    // استهلاك ذري لمرة واحدة
     const user = await UserModel.findOneAndUpdate(
       {
         resetPasswordTokenHash: hashToken(token),
-        resetPasswordExpiresAt: { $gt: new Date() },
+        resetPasswordExpiresAt: {
+          $gt: new Date(),
+        },
       },
-      { $unset: { resetPasswordTokenHash: 1, resetPasswordExpiresAt: 1 } },
+      {
+        $unset: {
+          resetPasswordTokenHash: 1,
+          resetPasswordExpiresAt: 1,
+        },
+      },
     );
 
-    if (!user)
+    if (!user) {
       throw new BadRequestsExceptions(
         "This reset link is invalid or has expired",
       );
+    }
 
-    // تحديث الباسورد بيمر على الهوك اللي بيعمل hash
     user.password = password;
     await user.save();
 
-    // كل الجلسات القديمة بتتقفل بعد تغيير الباسورد
     await revokeAllSessionsForUser(user._id);
+
     clearAuthCookies(res);
 
     return res.status(200).json({
@@ -290,4 +338,5 @@ class AuthService {
     });
   };
 }
+
 export default new AuthService();
