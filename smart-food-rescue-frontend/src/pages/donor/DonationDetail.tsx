@@ -128,11 +128,11 @@ export const DonorDonationDetail = () => {
           {donation.categorySource === "Gemini"
             ? "suggested by Gemini, confirmed by you"
             : "set by you"}
-          )
-          {donation.tags?.length ? ` - tags: ${donation.tags.join(", ")}` : ""}
+          ){donation.tags?.length ? ` - tags: ${donation.tags.join(", ")}` : ""}
         </p>
         <p className="mt-1 text-xs text-slate-400">
-          Storage limits are educational estimates, not a food safety certificate.
+          Storage limits are educational estimates, not a food safety
+          certificate.
         </p>
       </div>
 

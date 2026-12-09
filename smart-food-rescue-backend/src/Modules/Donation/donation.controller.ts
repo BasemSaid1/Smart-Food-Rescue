@@ -6,10 +6,11 @@ import {
   authentication,
   authorization,
 } from "../../Middlewares/authentication.middleware";
+import { localFileUpload, uploadLimits } from "../../Utils/multer/local.multer";
 import {
-  localFileUpload,
-  uploadLimits,
-} from "../../Utils/multer/local.multer";
+  cleanupUploadsOnFailure,
+  verifyUploadedImages,
+} from "../../Utils/multer/image-signature";
 import { RoleEnum } from "../../Utils/enums/user.enum";
 
 const router = Router();
@@ -18,20 +19,18 @@ router.use(authentication());
 router.post(
   "/",
   authorization(RoleEnum.Donor),
+  cleanupUploadsOnFailure,
   localFileUpload({
     validation: uploadLimits.donationImages.mimetypes,
     maxSizeMB: uploadLimits.donationImages.maxSizeMB,
     folder: "donations",
   }).array("images", uploadLimits.donationImages.maxFiles),
+  verifyUploadedImages,
   validation(validators.createDonationSchema),
   donationService.createDonation,
 );
 
-router.get(
-  "/my",
-  authorization(RoleEnum.Donor),
-  donationService.myDonations,
-);
+router.get("/my", authorization(RoleEnum.Donor), donationService.myDonations);
 
 router.get(
   "/",

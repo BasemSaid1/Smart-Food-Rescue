@@ -1,9 +1,10 @@
 import { Request } from "express";
 import multer, { FileFilterCallback, StorageEngine } from "multer";
 import { existsSync, mkdirSync } from "node:fs";
-import { resolve, extname } from "node:path";
+import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { BadRequestsExceptions } from "../response/error.response";
+import { extensionForMime } from "./image-signature";
 
 export const fileValidation = {
   images: ["image/png", "image/jpg", "image/jpeg", "image/webp"],
@@ -49,7 +50,8 @@ export const localFileUpload = ({
     },
 
     filename: (_req: Request, file: Express.Multer.File, cb): void => {
-      const ext = extname(file.originalname).toLowerCase();
+      // الامتداد من نوع الملف المسموح، مش من originalname
+      const ext = `.${extensionForMime[file.mimetype] ?? "bin"}`;
       const fileName = `${Date.now()}_${randomUUID()}${ext}`;
 
       file.finalPath = `uploads/${folder}/${fileName}`;

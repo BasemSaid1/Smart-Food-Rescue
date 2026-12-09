@@ -13,7 +13,8 @@ export const CharityDonationDetail = () => {
   const { donationId } = useParams();
   const navigate = useNavigate();
   const [donation, setDonation] = useState<Donation | null>(null);
-  const [eligibility, setEligibility] = useState<Donation["eligibility"]>(undefined);
+  const [eligibility, setEligibility] =
+    useState<Donation["eligibility"]>(undefined);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -60,7 +61,8 @@ export const CharityDonationDetail = () => {
   if (loading) return <Spinner />;
   if (!donation) return <ErrorBox message={error || "Donation not found"} />;
 
-  const donor = typeof donation.createdBy === "object" ? donation.createdBy : null;
+  const donor =
+    typeof donation.createdBy === "object" ? donation.createdBy : null;
 
   return (
     <div className="space-y-6">
@@ -135,7 +137,10 @@ export const CharityDonationDetail = () => {
                 estimate, and you accept {donation.category}.
               </p>
             ) : (
-              <p>Not matchable for your charity: {eligibility.reasons.join(", ")}.</p>
+              <p>
+                Not matchable for your charity: {eligibility.reasons.join(", ")}
+                .
+              </p>
             )}
             <p className="mt-1 text-slate-500">
               Educational estimate, not a food safety certificate.
@@ -147,8 +152,8 @@ export const CharityDonationDetail = () => {
       <div className="card space-y-3">
         <p className="font-medium">Request this donation</p>
         <p className="text-sm text-slate-500">
-          Add a short note with your pickup plan. The donor will accept or reject
-          it.
+          Add a short note with your pickup plan. The donor will accept or
+          reject it.
         </p>
 
         {error ? <ErrorBox message={error} /> : null}

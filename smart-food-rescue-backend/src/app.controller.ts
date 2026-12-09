@@ -21,6 +21,8 @@ import {
 import connectDB from "./DB/connection";
 import { expireOldDonations } from "./Modules/Donation/donation.service";
 import { reconcileDonationStates } from "./Utils/reconcile";
+import { removeOrphanUploads } from "./Utils/multer/image-signature";
+import { DonationModel } from "./DB/Models/donation.model";
 import { csrfProtection } from "./Middlewares/csrf.middleware";
 
 const limiter: RateLimitRequestHandler = rateLimit({
@@ -50,7 +52,20 @@ export const bootstrap = async (): Promise<void> => {
   app.use(express.json());
   // حماية CSRF للطلبات اللي بتستخدم كوكيز
   app.use(csrfProtection);
-  app.use("/uploads", express.static(resolve("./uploads")));
+  // الصور بس: مفيش directory listing، ومفيش تخمين لنوع المحتوى، والملف مايتنفذش كصفحة
+  app.use(
+    "/uploads",
+    express.static(resolve("./uploads"), {
+      index: false,
+      dotfiles: "deny",
+      setHeaders: (res, filePath) => {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+        if (!/\.(png|jpe?g|webp)$/i.test(filePath))
+          res.setHeader("Content-Disposition", "attachment");
+      },
+    }),
+  );
 
   await connectDB();
 
@@ -79,6 +94,12 @@ export const bootstrap = async (): Promise<void> => {
   const runMaintenance = (): void => {
     expireOldDonations().catch((error: unknown) => {
       console.error("expireOldDonations failed", error);
+    });
+
+    removeOrphanUploads("donations", async (path) =>
+      Boolean(await DonationModel.exists({ images: path })),
+    ).catch((error: unknown) => {
+      console.error("removeOrphanUploads failed", error);
     });
 
     reconcileDonationStates()

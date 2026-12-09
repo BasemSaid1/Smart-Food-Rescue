@@ -5,6 +5,19 @@ import { NotificationTypeEnum } from "../../DB/Models/notification.model";
 
 export const notificationEvents = new EventEmitter();
 
+// EventEmitter مابيستناش الـ Promise، فأي فشل في المستمع كان بيبقى
+// unhandled rejection ويضيع الإشعار. هنا بنمسك الخطأ ونسجله.
+const onEvent = <T>(
+  name: string,
+  handler: (data: T) => Promise<void>,
+): void => {
+  notificationEvents.on(name, (data: T) => {
+    handler(data).catch((error: unknown) => {
+      console.error(`[notification:${name}] failed`, error);
+    });
+  });
+};
+
 interface IActor {
   _id: Types.ObjectId;
   firstName: string;
@@ -15,7 +28,7 @@ const fullName = (user: IActor): string => {
   return `${user.firstName} ${user.lastName}`.trim();
 };
 
-notificationEvents.on(
+onEvent(
   "requestNew",
   async (data: {
     to: Types.ObjectId;
@@ -36,7 +49,7 @@ notificationEvents.on(
   },
 );
 
-notificationEvents.on(
+onEvent(
   "requestAccepted",
   async (data: {
     to: Types.ObjectId;
@@ -57,7 +70,7 @@ notificationEvents.on(
   },
 );
 
-notificationEvents.on(
+onEvent(
   "requestRejected",
   async (data: {
     to: Types.ObjectId;
@@ -78,7 +91,7 @@ notificationEvents.on(
   },
 );
 
-notificationEvents.on(
+onEvent(
   "requestPickedUp",
   async (data: {
     to: Types.ObjectId;
@@ -99,7 +112,7 @@ notificationEvents.on(
   },
 );
 
-notificationEvents.on(
+onEvent(
   "requestDelivered",
   async (data: {
     to: Types.ObjectId;
@@ -120,7 +133,7 @@ notificationEvents.on(
   },
 );
 
-notificationEvents.on(
+onEvent(
   "requestCancelled",
   async (data: {
     to: Types.ObjectId;
