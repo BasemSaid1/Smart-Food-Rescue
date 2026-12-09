@@ -51,3 +51,14 @@ export const errorStatus = (error: unknown): number | undefined => {
 
 export const errorMessageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+// كل ملف اختبار بياخد قاعدة بيانات خاصة بيه. node --test بيشغّل الملفات
+// بالتوازي، ولو شاركوا قاعدة واحدة ملف بيمسح داتا التاني في نص الاختبار.
+export const testDbUri = (name: string): string => {
+  const base =
+    process.env.TEST_MONGO_URI ??
+    "mongodb://127.0.0.1:27017/smart_food_rescue_test";
+  const url = new URL(base);
+  url.pathname = `${url.pathname.replace(/\/$/, "")}_${name}`;
+  return url.toString();
+};

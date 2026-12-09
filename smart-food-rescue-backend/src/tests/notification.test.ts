@@ -9,11 +9,9 @@ import {
 import { UserModel } from "../DB/Models/user.model";
 import { RoleEnum } from "../Utils/enums/user.enum";
 import { uploadLimits } from "../Utils/multer/local.multer";
-import { fakeReq, fakeRes, errorStatus } from "./helpers";
+import { fakeReq, fakeRes, errorStatus, testDbUri } from "./helpers";
 
-const TEST_URI =
-  process.env.TEST_MONGO_URI ??
-  "mongodb://127.0.0.1:27017/smart_food_rescue_test";
+const TEST_URI = testDbUri("notification");
 
 before(async () => {
   await mongoose.connect(TEST_URI);

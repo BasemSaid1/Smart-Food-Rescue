@@ -12,12 +12,10 @@ import {
   RequestStatusEnum,
   StorageTypeEnum,
 } from "../Utils/enums/donation.enum";
-import { fakeReq, fakeRes, errorMessageOf, errorStatus } from "./helpers";
+import { fakeReq, fakeRes, errorMessageOf, errorStatus, testDbUri } from "./helpers";
 
 // قاعدة بيانات منفصلة عشان الاختبارات ما تلمسش بيانات الديمو
-const TEST_URI =
-  process.env.TEST_MONGO_URI ??
-  "mongodb://127.0.0.1:27017/smart_food_rescue_test";
+const TEST_URI = testDbUri("request");
 
 const HOUR = 60 * 60 * 1000;
 

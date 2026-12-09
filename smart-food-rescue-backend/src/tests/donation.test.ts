@@ -13,16 +13,16 @@ import {
   StorageTypeEnum,
 } from "../Utils/enums/donation.enum";
 import { findDonationCandidates } from "../Utils/geo/nearby";
-import { fakeReq, fakeRes, errorStatus } from "./helpers";
+import { fakeReq, fakeRes, errorStatus, testDbUri } from "./helpers";
 
-const TEST_URI =
-  process.env.TEST_MONGO_URI ??
-  "mongodb://127.0.0.1:27017/smart_food_rescue_test";
+const TEST_URI = testDbUri("donation");
 
 const HOUR = 60 * 60 * 1000;
 
 before(async () => {
   await mongoose.connect(TEST_URI);
+  // لازم الفهرس يتبني قبل $geoNear
+  await DonationModel.init();
 });
 
 after(async () => {

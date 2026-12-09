@@ -54,7 +54,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const login = useCallback(async (email: string, password: string) => {
     const response = await api<{
-      credentials: { accessToken: string; refreshToken: string };
       user: User;
     }>("/auth/login", { method: "POST", body: { email, password } });
 

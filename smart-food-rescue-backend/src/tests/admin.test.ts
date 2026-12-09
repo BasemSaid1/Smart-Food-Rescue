@@ -9,11 +9,9 @@ import { SessionModel } from "../DB/Models/session.model";
 import { RoleEnum, VerificationStatusEnum } from "../Utils/enums/user.enum";
 import { FoodCategoryEnum } from "../Utils/enums/donation.enum";
 import { createSession, hashToken } from "../Utils/security/session";
-import { fakeReq, fakeRes, errorStatus } from "./helpers";
+import { fakeReq, fakeRes, errorStatus, testDbUri } from "./helpers";
 
-const TEST_URI =
-  process.env.TEST_MONGO_URI ??
-  "mongodb://127.0.0.1:27017/smart_food_rescue_test";
+const TEST_URI = testDbUri("admin");
 
 before(async () => {
   await mongoose.connect(TEST_URI);

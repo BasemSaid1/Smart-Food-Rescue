@@ -9,6 +9,7 @@ import type {
 } from "../../types";
 import { ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
+import { DonationImages } from "../../components/DonationImages";
 import { formatDateTime, timeLeft } from "../../lib/format";
 
 export const DonorDonationDetail = () => {
@@ -98,6 +99,8 @@ export const DonorDonationDetail = () => {
         {donation.description ? (
           <p className="mt-3 text-sm text-slate-600">{donation.description}</p>
         ) : null}
+
+        <DonationImages images={donation.images} />
 
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div>

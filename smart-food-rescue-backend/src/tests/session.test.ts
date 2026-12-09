@@ -11,11 +11,9 @@ import {
   rotateSession,
 } from "../Utils/security/session";
 import { decodeTokenValue, generateToken } from "../Utils/security/token";
-import { errorStatus } from "./helpers";
+import { errorStatus, testDbUri } from "./helpers";
 
-const TEST_URI =
-  process.env.TEST_MONGO_URI ??
-  "mongodb://127.0.0.1:27017/smart_food_rescue_test";
+const TEST_URI = testDbUri("session");
 
 before(async () => {
   await mongoose.connect(TEST_URI);

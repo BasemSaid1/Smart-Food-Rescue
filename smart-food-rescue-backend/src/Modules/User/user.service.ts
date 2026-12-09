@@ -43,7 +43,7 @@ class UserService {
         }),
         $inc: { __v: 1 },
       },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     ).select(
       "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
     );

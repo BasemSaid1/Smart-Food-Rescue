@@ -63,7 +63,7 @@ class NotificationService {
     const notification = await notificationModel.findOneAndUpdate(
       { _id: notificationId, userId: req.user!._id },
       { readAt: new Date() },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!notification) throw new NotFoundExceptions("Notification Not Found");

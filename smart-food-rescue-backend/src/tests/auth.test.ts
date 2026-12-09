@@ -13,11 +13,10 @@ import {
   fakeRes,
   errorMessageOf,
   errorStatus,
+  testDbUri,
 } from "./helpers";
 
-const TEST_URI =
-  process.env.TEST_MONGO_URI ??
-  "mongodb://127.0.0.1:27017/smart_food_rescue_test";
+const TEST_URI = testDbUri("auth");
 
 const PW = "Passw0rd!23";
 
@@ -65,7 +64,9 @@ test("signup creates a donor account and sets no confirmation flag", async () =>
   );
 
   assert.equal(out.status, 201);
+
   const user = await UserModel.findOne({ email: address });
+
   assert.ok(user);
   assert.equal(user?.confirmedAt, undefined);
 });
@@ -114,6 +115,7 @@ test("a charity signs up as Pending with its accepted categories", async () => {
   );
 
   const user = await UserModel.findOne({ email: address });
+
   assert.equal(user?.verificationStatus, VerificationStatusEnum.Pending);
   assert.deepEqual(user?.acceptedCategories, [FoodCategoryEnum.Bakery]);
 });
@@ -123,13 +125,21 @@ test("login returns tokens, sets the session cookies and creates one session", a
   const { res, out } = fakeRes();
 
   await authService.login(
-    fakeReq({ body: { email: user.email, password: PW } }),
+    fakeReq({
+      body: {
+        email: user.email,
+        password: PW,
+      },
+    }),
     res,
   );
 
   assert.equal(out.status, 200);
+
   const names = (out.cookies ?? []).map((cookie) => cookie.name);
+
   assert.deepEqual(names.sort(), ["sfr_access", "sfr_csrf", "sfr_refresh"]);
+
   assert.equal(await SessionModel.countDocuments({ userId: user._id }), 1);
 });
 
@@ -137,25 +147,72 @@ test("login refuses a wrong password and a blocked account", async () => {
   const user = await makeUser();
   const { res } = fakeRes();
 
+  // Wrong password must return 401 with the generic authentication message.
   await assert.rejects(
     () =>
       authService.login(
-        fakeReq({ body: { email: user.email, password: "wrong-password" } }),
+        fakeReq({
+          body: {
+            email: user.email,
+            password: "wrong-password",
+          },
+        }),
         res,
       ),
-    (error: unknown) => errorStatus(error) === 400,
+    (error: unknown) => {
+      assert.equal(
+        errorStatus(error),
+        401,
+        "Wrong password should return status 401",
+      );
+
+      assert.match(
+        errorMessageOf(error),
+        /Invalid email or password/,
+        "Wrong password should return the generic authentication message",
+      );
+
+      return true;
+    },
   );
 
-  await UserModel.updateOne({ _id: user._id }, { $set: { blockedAt: new Date() } });
+  // Block the account after verifying the wrong-password behavior.
+  await UserModel.updateOne(
+    { _id: user._id },
+    {
+      $set: {
+        blockedAt: new Date(),
+      },
+    },
+  );
 
+  // Correct password on a blocked account must return 400.
   await assert.rejects(
     () =>
       authService.login(
-        fakeReq({ body: { email: user.email, password: PW } }),
+        fakeReq({
+          body: {
+            email: user.email,
+            password: PW,
+          },
+        }),
         res,
       ),
-    (error: unknown) =>
-      errorStatus(error) === 400 && /blocked/.test(errorMessageOf(error)),
+    (error: unknown) => {
+      assert.equal(
+        errorStatus(error),
+        400,
+        "Blocked account should return status 400",
+      );
+
+      assert.match(
+        errorMessageOf(error),
+        /blocked/i,
+        "Blocked account should return a blocked message",
+      );
+
+      return true;
+    },
   );
 });
 
@@ -164,12 +221,19 @@ test("refresh rotates the stored hash and issues a different token", async () =>
   const first = await createSession({ user });
 
   const { res } = fakeRes();
+
   await authService.refreshToken(
-    fakeReq({ body: { refreshToken: first.refreshToken }, headers: {} }),
+    fakeReq({
+      body: {
+        refreshToken: first.refreshToken,
+      },
+      headers: {},
+    }),
     res,
   );
 
   const session = await SessionModel.findById(first.session._id);
+
   assert.notEqual(session?.refreshTokenHash, hashToken(first.refreshToken));
 });
 
@@ -179,20 +243,31 @@ test("replaying an old refresh token revokes the session", async () => {
   const { res } = fakeRes();
 
   await authService.refreshToken(
-    fakeReq({ body: { refreshToken: first.refreshToken }, headers: {} }),
+    fakeReq({
+      body: {
+        refreshToken: first.refreshToken,
+      },
+      headers: {},
+    }),
     res,
   );
 
   await assert.rejects(
     () =>
       authService.refreshToken(
-        fakeReq({ body: { refreshToken: first.refreshToken }, headers: {} }),
+        fakeReq({
+          body: {
+            refreshToken: first.refreshToken,
+          },
+          headers: {},
+        }),
         res,
       ),
     (error: unknown) => errorStatus(error) === 401,
   );
 
   const session = await SessionModel.findById(first.session._id);
+
   assert.ok(session?.revokedAt);
 });
 
@@ -202,14 +277,24 @@ test("a revoked session cannot refresh", async () => {
 
   await SessionModel.updateOne(
     { _id: created.session._id },
-    { $set: { revokedAt: new Date() } },
+    {
+      $set: {
+        revokedAt: new Date(),
+      },
+    },
   );
 
   const { res } = fakeRes();
+
   await assert.rejects(
     () =>
       authService.refreshToken(
-        fakeReq({ body: { refreshToken: created.refreshToken }, headers: {} }),
+        fakeReq({
+          body: {
+            refreshToken: created.refreshToken,
+          },
+          headers: {},
+        }),
         res,
       ),
     (error: unknown) => errorStatus(error) === 401,
@@ -222,13 +307,20 @@ test("logout revokes the session and clears the cookies", async () => {
   const { res, out } = fakeRes();
 
   await authService.logout(
-    fakeReq({ body: { refreshToken: created.refreshToken }, headers: {} }),
+    fakeReq({
+      body: {
+        refreshToken: created.refreshToken,
+      },
+      headers: {},
+    }),
     res,
   );
 
   assert.equal(out.status, 200);
   assert.ok((out.cleared ?? []).includes("sfr_refresh"));
+
   const session = await SessionModel.findById(created.session._id);
+
   assert.ok(session?.revokedAt);
 });
 
@@ -237,34 +329,50 @@ test("forgot password stores only a hash and reset consumes the token once", asy
   const { res, out } = fakeRes();
 
   await authService.forgotPassword(
-    fakeReq({ body: { email: user.email } }),
+    fakeReq({
+      body: {
+        email: user.email,
+      },
+    }),
     res,
   );
 
   const token = (out.body as { data?: { resetToken?: string } }).data
     ?.resetToken;
+
   assert.ok(token);
 
   const stored = await UserModel.findById(user._id).select(
     "+resetPasswordTokenHash",
   );
+
   assert.equal(stored?.resetPasswordTokenHash, hashToken(token!));
   assert.equal(stored?.password.includes(token!), false);
 
   const { res: resetRes, out: resetOut } = fakeRes();
+
   await authService.resetPassword(
     fakeReq({
-      body: { token, password: "NewPassw0rd!23", confirmPassword: "NewPassw0rd!23" },
+      body: {
+        token,
+        password: "NewPassw0rd!23",
+        confirmPassword: "NewPassw0rd!23",
+      },
     }),
     resetRes,
   );
+
   assert.equal(resetOut.status, 200);
 
   await assert.rejects(
     () =>
       authService.resetPassword(
         fakeReq({
-          body: { token, password: "NewPassw0rd!23", confirmPassword: "NewPassw0rd!23" },
+          body: {
+            token,
+            password: "NewPassw0rd!23",
+            confirmPassword: "NewPassw0rd!23",
+          },
         }),
         resetRes,
       ),
@@ -277,32 +385,53 @@ test("reset password revokes every session of that user", async () => {
   const created = await createSession({ user });
 
   const { res, out } = fakeRes();
-  await authService.forgotPassword(fakeReq({ body: { email: user.email } }), res);
+
+  await authService.forgotPassword(
+    fakeReq({
+      body: {
+        email: user.email,
+      },
+    }),
+    res,
+  );
+
   const token = (out.body as { data?: { resetToken?: string } }).data
     ?.resetToken;
 
   await authService.resetPassword(
     fakeReq({
-      body: { token, password: "NewPassw0rd!23", confirmPassword: "NewPassw0rd!23" },
+      body: {
+        token,
+        password: "NewPassw0rd!23",
+        confirmPassword: "NewPassw0rd!23",
+      },
     }),
     fakeRes().res,
   );
 
   const session = await SessionModel.findById(created.session._id);
+
   assert.ok(session?.revokedAt);
 });
 
 test("a refresh token signed for another session id is refused", async () => {
   const user = await makeUser();
+
   await createSession({ user });
 
   const forged = createRefreshToken(user, new Types.ObjectId().toString());
+
   const { res } = fakeRes();
 
   await assert.rejects(
     () =>
       authService.refreshToken(
-        fakeReq({ body: { refreshToken: forged }, headers: {} }),
+        fakeReq({
+          body: {
+            refreshToken: forged,
+          },
+          headers: {},
+        }),
         res,
       ),
     (error: unknown) => errorStatus(error) === 401,

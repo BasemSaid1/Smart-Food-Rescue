@@ -288,7 +288,7 @@ class RequestService {
           acceptedBy: request.charityId,
         },
       },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!claimed)
@@ -306,7 +306,7 @@ class RequestService {
           },
         },
       },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     // لو الطلب اتغير في نفس اللحظة، بنرجع التبرع متاح تاني
@@ -395,7 +395,7 @@ class RequestService {
         },
         $unset: { openKey: 1 },
       },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!updated)
@@ -446,7 +446,7 @@ class RequestService {
           },
         },
       },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!updated)
@@ -502,7 +502,7 @@ class RequestService {
           completedAt: now,
         },
       },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!donation)
@@ -548,7 +548,7 @@ class RequestService {
           },
           $unset: { openKey: 1 },
         },
-        { new: true },
+        { returnDocument: "after" },
       );
     } catch (error) {
       await reopenDonation();
@@ -613,7 +613,7 @@ class RequestService {
         },
         $unset: { openKey: 1 },
       },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!updated)

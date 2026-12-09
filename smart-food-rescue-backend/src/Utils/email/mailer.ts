@@ -3,7 +3,10 @@ import { env } from "../../Config/config.service";
 
 let transporter: Transporter | null = null;
 
+// node --test بيحط NODE_TEST_CONTEXT، فالاختبارات مابتبعتش إيميلات حقيقية
+// حتى لو dev.env فيه بيانات SMTP
 export const isMailConfigured = (): boolean =>
+  !process.env.NODE_TEST_CONTEXT &&
   Boolean(env.EMAIL_HOST && env.EMAIL_USERNAME && env.EMAIL_PASSWORD);
 
 const getTransporter = (): Transporter => {

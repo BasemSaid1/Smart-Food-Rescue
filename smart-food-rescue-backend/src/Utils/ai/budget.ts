@@ -19,7 +19,7 @@ export const takeGeminiBudget = async (
     const doc = await GeminiBudgetModel.findOneAndUpdate(
       { _id: userId, resetAt: { $gt: now } },
       { $inc: { count: 1 } },
-      { new: true },
+      { returnDocument: "after" },
     );
     return doc ? doc.count <= LIMIT_PER_WINDOW : null;
   };

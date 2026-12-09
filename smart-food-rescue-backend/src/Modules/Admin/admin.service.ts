@@ -170,7 +170,7 @@ class AdminService {
     const user = await UserModel.findOneAndUpdate(
       { _id: userId, role: { $ne: RoleEnum.Admin } },
       { $set: { blockedAt: new Date() } },
-      { new: true },
+      { returnDocument: "after" },
     ).select(
       "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
     );
@@ -190,7 +190,7 @@ class AdminService {
     const user = await UserModel.findOneAndUpdate(
       { _id: userId },
       { $unset: { blockedAt: true } },
-      { new: true },
+      { returnDocument: "after" },
     ).select(
       "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
     );
@@ -221,7 +221,7 @@ class AdminService {
             : { verificationNote: "" }),
         },
       },
-      { new: true },
+      { returnDocument: "after" },
     ).select(
       "-password -confirmEmailOTP -resetPasswordOTP -resetPasswordTokenHash -resetPasswordExpiresAt -__v",
     );

@@ -12,10 +12,9 @@ import {
   StorageTypeEnum,
 } from "../Utils/enums/donation.enum";
 import { reconcileDonationStates } from "../Utils/reconcile";
+import { testDbUri } from "./helpers";
 
-const TEST_URI =
-  process.env.TEST_MONGO_URI ??
-  "mongodb://127.0.0.1:27017/smart_food_rescue_test";
+const TEST_URI = testDbUri("reconcile");
 
 const HOUR = 60 * 60 * 1000;
 // الدالة بتسيب 2 دقيقة فاصل، فبنبعتلها وقت في المستقبل بدل ما نستنى
