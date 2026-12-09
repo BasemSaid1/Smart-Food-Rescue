@@ -72,7 +72,7 @@ export const assertEnv = (): void => {
 
   if (missing.length > 0)
     throw new Error(
-      `Missing required values in Config/dev.env: ${missing.join(", ")}. Copy Config/dev.env.example and fill them.`,
+      `Missing required values in Config/dev.env: ${missing.join(", ")}.`,
     );
 
   const secretKeys = REQUIRED_KEYS.filter((key) => key.endsWith("_SIGNATURE"));

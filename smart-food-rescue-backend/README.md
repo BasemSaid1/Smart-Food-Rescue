@@ -13,11 +13,11 @@ smart-food-rescue-frontend/   React + TypeScript + Vite + Tailwind app
 
 ## Roles
 
-| Role | Can do |
-| --- | --- |
-| Donor | create / update / delete own donations, see incoming requests, accept or reject, get AI charity matches, ask Gemini to read a donation description |
+| Role    | Can do                                                                                                                                                                 |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Donor   | create / update / delete own donations, see incoming requests, accept or reject, get AI charity matches, ask Gemini to read a donation description                     |
 | Charity | browse available food (list + map + filters), request a donation, mark picked up / delivered, get AI donation picks. Requesting and AI picks need admin approval first |
-| Admin | platform stats, users list, block / unblock, approve or reject charity accounts, all donations, all requests |
+| Admin   | platform stats, users list, block / unblock, approve or reject charity accounts, all donations, all requests                                                           |
 
 A new charity account starts as `Pending`. Until an admin approves it, it can
 browse but cannot request food or use the AI picks.
@@ -34,7 +34,7 @@ enough, no transactions are used).
 ```bash
 cd smart-food-rescue-backend
 npm install
-cp Config/dev.env.example Config/dev.env   # then fill in the values
+cp Config/dev.env   # then fill in the values
 npm run build
 npm run create-admin                       # see below
 npm run dev                                # http://localhost:3650
@@ -72,23 +72,23 @@ tricks. If you change the backend port, change the proxy target in
 
 ## Environment keys
 
-All keys live in `Config/dev.env` (gitignored). `Config/dev.env.example` lists
+All keys live in `Config/dev.env` (gitignored). lists
 them with safe placeholders.
 
-| Key | Meaning |
-| --- | --- |
-| `PORT` | API port, 3650 by default |
-| `MODE` | `DEVELOPMENT` or `PRODUCTION` |
-| `APPLICATION_NAME` | used in responses |
-| `SALT` | bcrypt rounds |
-| `MONGO_URI` | MongoDB connection string |
-| `ACCESS_*_SIGNATURE`, `REFRESH_*_SIGNATURE` | JWT signatures, one pair per role |
-| `ACCESS_TOKEN_EXPIRES_IN`, `REFRESH_TOKEN_EXPIRES_IN` | token lifetimes in seconds |
-| `WHITELIST` | comma separated CORS origins |
-| `GEMINI_API_KEY` | optional; without it the rules engine answers everything |
-| `GEMINI_MODEL` | Gemini model id, defaults to `gemini-3.8-flash` |
+| Key                                                            | Meaning                                                                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                                         | API port, 3650 by default                                                                                           |
+| `MODE`                                                         | `DEVELOPMENT` or `PRODUCTION`                                                                                       |
+| `APPLICATION_NAME`                                             | used in responses                                                                                                   |
+| `SALT`                                                         | bcrypt rounds                                                                                                       |
+| `MONGO_URI`                                                    | MongoDB connection string                                                                                           |
+| `ACCESS_*_SIGNATURE`, `REFRESH_*_SIGNATURE`                    | JWT signatures, one pair per role                                                                                   |
+| `ACCESS_TOKEN_EXPIRES_IN`, `REFRESH_TOKEN_EXPIRES_IN`          | token lifetimes in seconds                                                                                          |
+| `WHITELIST`                                                    | comma separated CORS origins                                                                                        |
+| `GEMINI_API_KEY`                                               | optional; without it the rules engine answers everything                                                            |
+| `GEMINI_MODEL`                                                 | Gemini model id, defaults to `gemini-3.8-flash`                                                                     |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD` | optional SMTP for the password reset link. Leave them empty and the link is printed in the backend terminal instead |
-| `TEST_MONGO_URI` | optional; the test database (`smart_food_rescue_test` by default) |
+| `TEST_MONGO_URI`                                               | optional; the test database (`smart_food_rescue_test` by default)                                                   |
 
 Admin bootstrap: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_FIRST_NAME`,
 `ADMIN_LAST_NAME` are read once by `npm run create-admin`, not at runtime.
@@ -102,11 +102,11 @@ Every donation carries `preparedAt` (when the food was cooked or packed),
 Before any ranking, and again when a request is created,
 `Utils/ai/eligibility.ts` refuses a donation when it:
 
-* has expired, or
-* is not available for pickup yet, or
-* has a pickup window (`preparedAt` to `expiresAt`) longer than the estimate for
+- has expired, or
+- is not available for pickup yet, or
+- has a pickup window (`preparedAt` to `expiresAt`) longer than the estimate for
   its storage type, or
-* is a food category the charity does not accept.
+- is a food category the charity does not accept.
 
 The remaining candidates are scored out of 100: distance 45, capacity 20,
 urgency 15, category fit 20 (`Utils/ai/rules.ts`). Recommendations keep the
@@ -123,13 +123,13 @@ screen that shows a limit.
 `GET /api/v1/ai/donations` (charity) rank matches and return a score plus a
 short reason.
 
-* The rules engine always produces the score and the order. Gemini never adds or
+- The rules engine always produces the score and the order. Gemini never adds or
   removes a candidate and never changes the score.
-* When `GEMINI_API_KEY` is set, Gemini gets the real factors (distance,
+- When `GEMINI_API_KEY` is set, Gemini gets the real factors (distance,
   capacity, remaining time, accepted categories, eligibility result) and returns
   a written reason per candidate plus the donation category and tags. Then
   `source` is `"gemini"`.
-* Each Gemini call has a 15 second timeout and is retried once on a temporary
+- Each Gemini call has a 15 second timeout and is retried once on a temporary
   failure (network, 5xx, 429); a rejected request (400) is not retried. After
   that the rules reasons are returned and `source` is `"rules"`.
 
