@@ -33,6 +33,15 @@ export const Signup = () => {
   ]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // بعد إنشاء الحساب: خطوة تأكيد الإيميل بكود 6 أرقام
+  const [verification, setVerification] = useState<{
+    email: string;
+    sent: boolean;
+    failed?: boolean;
+  } | null>(null);
+  const [verifyCode, setVerifyCode] = useState("");
+  const [verifyError, setVerifyError] = useState("");
+  const [verifying, setVerifying] = useState(false);
 
   const update = (key: keyof typeof form, value: string | number) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -48,7 +57,10 @@ export const Signup = () => {
 
     setLoading(true);
     try {
-      await api("/auth/signup", {
+      const created = await api<{
+        user: { _id: string };
+        verification: { verified: boolean; sent: boolean; failed?: boolean };
+      }>("/auth/signup", {
         method: "POST",
         body: {
           firstName: form.firstName,
@@ -71,9 +83,13 @@ export const Signup = () => {
           location: { lat: Number(form.lat), lng: Number(form.lng) },
         },
       });
-      const user = await login(form.email, form.password);
-      navigate(user.role === "Donor" ? "/donor" : "/charity", {
-        replace: true,
+      await login(form.email, form.password);
+
+      // بنعرض خطوة التأكيد الأول بدل ما نوديه للداشبورد على طول
+      setVerification({
+        email: form.email,
+        sent: created.data.verification?.sent ?? false,
+        ...(created.data.verification?.failed ? { failed: true } : {}),
       });
     } catch (caught) {
       setError(errorMessage(caught));
@@ -81,6 +97,121 @@ export const Signup = () => {
       setLoading(false);
     }
   };
+
+  const finish = () => {
+    navigate(role === "Donor" ? "/donor" : "/charity", { replace: true });
+  };
+
+  const verifyEmail = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!verification) return;
+
+    setVerifying(true);
+    setVerifyError("");
+
+    try {
+      await api("/auth/verify-email", {
+        method: "POST",
+        body: { email: verification.email, code: verifyCode.trim() },
+      });
+      finish();
+    } catch (caught) {
+      setVerifyError(errorMessage(caught));
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const resendCode = async () => {
+    if (!verification) return;
+
+    setVerifying(true);
+    setVerifyError("");
+
+    try {
+      const response = await api<{
+        verified: boolean;
+        sent: boolean;
+        failed?: boolean;
+      }>("/auth/resend-verification", { method: "POST", body: {} });
+
+      setVerification({
+        email: verification.email,
+        sent: response.data.sent,
+        ...(response.data.failed ? { failed: true } : {}),
+      });
+    } catch (caught) {
+      setVerifyError(errorMessage(caught));
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  // شاشة تأكيد الإيميل بعد إنشاء الحساب
+  if (verification) {
+    return (
+      <div className="flex min-h-screen items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md">
+          <div className="mb-6 flex items-center gap-3">
+            <img src="/leaf.svg" alt="" className="h-9 w-9" />
+            <div>
+              <h1 className="text-lg font-semibold">Confirm your email</h1>
+              <p className="text-sm text-slate-500">
+                {verification.sent
+                  ? `We sent a 6-digit code to ${verification.email}.`
+                  : "We could not send the code right now. Please tap Send a new code and try again."}
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={verifyEmail} className="card space-y-4">
+            {verifyError ? <ErrorBox message={verifyError} /> : null}
+
+            <div>
+              <label className="label">6-digit code</label>
+              <input
+                className="input text-center text-lg tracking-[0.4em]"
+                inputMode="numeric"
+                maxLength={6}
+                value={verifyCode}
+                onChange={(event) =>
+                  setVerifyCode(event.target.value.replace(/\D/g, ""))
+                }
+                placeholder="000000"
+                required
+              />
+            </div>
+
+            <button
+              className="btn-primary w-full"
+              type="submit"
+              disabled={verifying || verifyCode.length !== 6}
+            >
+              {verifying ? "Checking..." : "Confirm email"}
+            </button>
+
+            <p className="text-xs text-slate-500">
+              You need the code to finish creating your account.
+            </p>
+
+            <div className="flex items-center justify-between text-xs">
+              <button
+                type="button"
+                className="text-brand-700 hover:underline"
+                disabled={verifying}
+                onClick={() => void resendCode()}
+              >
+                Send a new code
+              </button>
+              <Link to="/login" className="text-slate-500 hover:underline">
+                Sign in instead
+              </Link>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-10">

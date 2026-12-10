@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { NotificationBell } from "./NotificationBell";
+import { EmailVerifyBanner } from "./EmailVerifyBanner";
 import type { Role } from "../types";
 
 const links: Record<Role, Array<{ to: string; label: string }>> = {
@@ -9,6 +10,7 @@ const links: Record<Role, Array<{ to: string; label: string }>> = {
     { to: "/donor", label: "My Donations" },
     { to: "/donor/new", label: "New Donation" },
     { to: "/donor/requests", label: "Incoming Requests" },
+    { to: "/impact", label: "Impact" },
     { to: "/profile", label: "My Profile" },
   ],
   Charity: [
@@ -16,6 +18,7 @@ const links: Record<Role, Array<{ to: string; label: string }>> = {
     { to: "/charity/map", label: "Map View" },
     { to: "/charity/recommendations", label: "AI Picks" },
     { to: "/charity/requests", label: "My Requests" },
+    { to: "/impact", label: "Impact" },
     { to: "/profile", label: "My Profile" },
   ],
   Admin: [
@@ -23,6 +26,7 @@ const links: Record<Role, Array<{ to: string; label: string }>> = {
     { to: "/admin/users", label: "Users" },
     { to: "/admin/donations", label: "Donations" },
     { to: "/admin/requests", label: "Requests" },
+    { to: "/impact", label: "Impact" },
     { to: "/profile", label: "My Profile" },
   ],
 };
@@ -228,6 +232,7 @@ export const Layout = () => {
               </button>
             </div>
           ) : null}
+          <EmailVerifyBanner />
           <Outlet />
         </main>
       </div>

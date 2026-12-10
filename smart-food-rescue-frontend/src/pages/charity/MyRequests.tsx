@@ -9,6 +9,9 @@ export const MyRequests = () => {
   const [requests, setRequests] = useState<FoodRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // كود الاستلام اللي الجمعية بتكتبه لكل طلب
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const [busyId, setBusyId] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -31,13 +34,20 @@ export const MyRequests = () => {
   const act = async (
     requestId: string,
     action: "pickup" | "deliver" | "cancel",
+    body: Record<string, unknown> = {},
   ) => {
     setError("");
+    setBusyId(requestId);
     try {
-      await api(`/requests/${requestId}/${action}`, { method: "PATCH" });
+      await api(`/requests/${requestId}/${action}`, {
+        method: "PATCH",
+        body,
+      });
       await load();
     } catch (caught) {
       setError(errorMessage(caught));
+    } finally {
+      setBusyId("");
     }
   };
 
@@ -98,12 +108,52 @@ export const MyRequests = () => {
 
               <div className="mt-4 flex flex-wrap gap-2">
                 {request.status === "Accepted" ? (
-                  <button
-                    className="btn-primary"
-                    onClick={() => void act(request._id, "pickup")}
-                  >
-                    Mark picked up
-                  </button>
+                  <div className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
+                    <p className="text-sm font-medium">
+                      Confirm the pickup with the donor's code
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      The donor shows a 4-digit code at collection. Typing it
+                      here proves the food was handed over.
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-end gap-2">
+                      <div>
+                        <label className="label text-xs">Pickup code</label>
+                        <input
+                          className="input w-28 text-center tracking-[0.3em]"
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={codes[request._id] ?? ""}
+                          onChange={(event) =>
+                            setCodes((current) => ({
+                              ...current,
+                              [request._id]: event.target.value.replace(
+                                /\D/g,
+                                "",
+                              ),
+                            }))
+                          }
+                          placeholder="0000"
+                        />
+                      </div>
+                      <button
+                        className="btn-primary"
+                        disabled={
+                          busyId === request._id ||
+                          (codes[request._id] ?? "").length !== 4
+                        }
+                        onClick={() =>
+                          void act(request._id, "pickup", {
+                            code: codes[request._id] ?? "",
+                          })
+                        }
+                      >
+                        {busyId === request._id
+                          ? "Checking..."
+                          : "Confirm pickup"}
+                      </button>
+                    </div>
+                  </div>
                 ) : null}
                 {request.status === "PickedUp" ? (
                   <button

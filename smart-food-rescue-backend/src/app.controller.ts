@@ -14,10 +14,12 @@ import {
   aiController,
   authController,
   donationController,
+  impactController,
   notificationController,
   requestController,
   userController,
 } from "./Modules";
+import docsRouter from "./docs";
 import connectDB from "./DB/connection";
 import { expireOldDonations } from "./Modules/Donation/donation.service";
 import { reconcileDonationStates } from "./Utils/reconcile";
@@ -82,6 +84,10 @@ export const bootstrap = async (): Promise<void> => {
   app.use("/api/v1/notifications", notificationController);
   app.use("/api/v1/admin", adminController);
   app.use("/api/v1/ai", aiController);
+  app.use("/api/v1/impact", impactController);
+
+  // واجهة Swagger + ملف الـ OpenAPI (خارج /api/v1 ومش محتاجة تسجيل دخول)
+  app.use(docsRouter);
 
   app.use((req: Request, res: Response) => {
     throw new NotFoundExceptions("Route Not Found");

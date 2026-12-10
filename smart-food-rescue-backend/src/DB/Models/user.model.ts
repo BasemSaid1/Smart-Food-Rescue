@@ -16,6 +16,9 @@ export interface IUser {
   email: string;
   // confirmEmailOTP?: string;
   confirmedAt?: Date;
+  // كود تأكيد الإيميل: بنخزن الهاش بس
+  emailVerificationCodeHash?: string;
+  emailVerificationExpiresAt?: Date;
 
   password: string;
   resetPasswordOTP?: string;
@@ -66,6 +69,8 @@ export const userSchema = new Schema<IUser>(
     },
     // confirmEmailOTP: String,
     confirmedAt: Date,
+    emailVerificationCodeHash: String,
+    emailVerificationExpiresAt: Date,
     password: { type: String, required: true },
     resetPasswordOTP: String,
     // توكن استعادة الباسورد: بنخزن الهاش بس
@@ -116,6 +121,8 @@ export const userSchema = new Schema<IUser>(
       transform(doc, ret: Record<string, unknown>) {
         delete ret.password;
         delete ret.confirmEmailOTP;
+        delete ret.emailVerificationCodeHash;
+        delete ret.emailVerificationExpiresAt;
         delete ret.resetPasswordOTP;
         delete ret.resetPasswordTokenHash;
         delete ret.resetPasswordExpiresAt;

@@ -134,6 +134,28 @@ onEvent(
 );
 
 onEvent(
+  "requestRated",
+  async (data: {
+    to: Types.ObjectId;
+    sender: IActor;
+    donationId: Types.ObjectId;
+    requestId: Types.ObjectId;
+    title: string;
+    stars: number;
+  }) => {
+    await sendNotification({
+      userId: data.to,
+      senderId: data.sender._id,
+      type: NotificationTypeEnum.REQUEST_RATED,
+      title: "New Rating",
+      body: `${fullName(data.sender)} rated you ${data.stars}/5 for "${data.title}"`,
+      donationId: data.donationId,
+      requestId: data.requestId,
+    });
+  },
+);
+
+onEvent(
   "requestCancelled",
   async (data: {
     to: Types.ObjectId;

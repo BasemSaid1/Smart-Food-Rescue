@@ -8,6 +8,7 @@ import { RoleEnum, VerificationStatusEnum } from "../Utils/enums/user.enum";
 import { FoodCategoryEnum } from "../Utils/enums/donation.enum";
 import { createSession, hashToken } from "../Utils/security/session";
 import { createRefreshToken } from "../Utils/security/token";
+import { outbox } from "../Utils/email/mailer";
 import {
   fakeReq,
   fakeRes,
@@ -34,6 +35,19 @@ beforeEach(async () => {
 });
 
 const email = () => `user-${new Types.ObjectId().toString()}@test.local`;
+
+// التستات مش بتبعت إيميلات: البريد بيتسجل في outbox وبنقرا منه
+const lastEmailTo = (address: string) => {
+  const found = [...outbox].reverse().find((mail) => mail.to === address);
+  if (!found) throw new Error(`no email was captured for ${address}`);
+  return found;
+};
+
+const resetTokenFromEmail = (address: string): string => {
+  const match = lastEmailTo(address).text.match(/token=([A-Za-z0-9_-]+)/);
+  if (!match) throw new Error("the reset email has no token");
+  return match[1]!;
+};
 
 const makeUser = async (overrides: Record<string, unknown> = {}) =>
   UserModel.create({
@@ -337,10 +351,13 @@ test("forgot password stores only a hash and reset consumes the token once", asy
     res,
   );
 
-  const token = (out.body as { data?: { resetToken?: string } }).data
-    ?.resetToken;
+  // الرد نفسه مايفضحش حاجة: مفيش توكن ولا كود
+  assert.equal(
+    (out.body as { data?: { resetToken?: string } }).data?.resetToken,
+    undefined,
+  );
 
-  assert.ok(token);
+  const token = resetTokenFromEmail(user.email);
 
   const stored = await UserModel.findById(user._id).select(
     "+resetPasswordTokenHash",
@@ -395,8 +412,7 @@ test("reset password revokes every session of that user", async () => {
     res,
   );
 
-  const token = (out.body as { data?: { resetToken?: string } }).data
-    ?.resetToken;
+  const token = resetTokenFromEmail(user.email);
 
   await authService.resetPassword(
     fakeReq({
@@ -435,5 +451,94 @@ test("a refresh token signed for another session id is refused", async () => {
         res,
       ),
     (error: unknown) => errorStatus(error) === 401,
+  );
+});
+
+test("signup emails the verification code and never returns it", async () => {
+  const address = email();
+  const { res, out } = fakeRes();
+
+  await authService.signup(
+    fakeReq({
+      body: {
+        firstName: "Mail",
+        lastName: "Only",
+        email: address,
+        password: PW,
+        confirmPassword: PW,
+        role: RoleEnum.Donor,
+        address: "Nasr City",
+        location: { lat: 30.05, lng: 31.36 },
+      },
+    }),
+    res,
+  );
+
+  const payload = (
+    out.body as {
+      data?: { verification?: { sent: boolean; failed: boolean; code?: string } };
+    }
+  ).data?.verification;
+
+  assert.equal(payload?.sent, true);
+  assert.equal(payload?.failed, false);
+  assert.equal(payload?.code, undefined);
+
+  const mail = lastEmailTo(address);
+  assert.match(mail.subject, /Confirm Your Email/i);
+  assert.match(mail.html, /Smart Food Rescue/);
+
+  const code = mail.text.match(/\b(\d{6})\b/)?.[1];
+  assert.ok(code);
+
+  const { res: verifyRes, out: verifyOut } = fakeRes();
+  await authService.verifyEmail(
+    fakeReq({ body: { email: address, code } }),
+    verifyRes,
+  );
+
+  assert.equal((verifyOut.body as { data?: { verified?: boolean } }).data?.verified, true);
+
+  const stored = await UserModel.findOne({ email: address });
+  assert.ok(stored?.confirmedAt);
+});
+
+test("the reset email carries a link that works once and expires", async () => {
+  const user = await makeUser();
+
+  const { res } = fakeRes();
+  await authService.forgotPassword(fakeReq({ body: { email: user.email } }), res);
+
+  const mail = lastEmailTo(user.email);
+  assert.match(mail.subject, /Reset Your Password/i);
+  assert.match(mail.html, /reset-password\?token=/);
+
+  const token = resetTokenFromEmail(user.email);
+
+  const stored = await UserModel.findById(user._id).select(
+    "+resetPasswordTokenHash +resetPasswordExpiresAt",
+  );
+  assert.equal(stored?.resetPasswordTokenHash, hashToken(token));
+  assert.ok((stored?.resetPasswordExpiresAt?.getTime() ?? 0) > Date.now());
+
+  const { res: okRes, out: okOut } = fakeRes();
+  await authService.resetPassword(
+    fakeReq({
+      body: { token, password: "NewPassw0rd!23", confirmPassword: "NewPassw0rd!23" },
+    }),
+    okRes,
+  );
+  assert.equal(okOut.status, 200);
+
+  // الكود استُهلك: نفس اللينك مش هينفع تاني
+  await assert.rejects(
+    () =>
+      authService.resetPassword(
+        fakeReq({
+          body: { token, password: "AnotherPass!23", confirmPassword: "AnotherPass!23" },
+        }),
+        fakeRes().res,
+      ),
+    (error: unknown) => errorStatus(error) === 400,
   );
 });

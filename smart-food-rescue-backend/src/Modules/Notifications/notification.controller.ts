@@ -15,6 +15,9 @@ router.get(
 
 router.get("/unread", notificationService.unreadCount);
 
+// بث مباشر (Server-Sent Events) للتاب المفتوح
+router.get("/stream", notificationService.stream);
+
 router.patch(
   "/mark-as-read/:notificationId",
   validation(validators.notificationParamsSchema),

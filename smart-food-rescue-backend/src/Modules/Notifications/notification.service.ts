@@ -3,9 +3,55 @@ import { parsePagination } from "../../Utils/pagination";
 import { INotificationParamsDTO } from "./notification.dto";
 import { NotFoundExceptions } from "../../Utils/response/error.response";
 import { notificationModel } from "../../DB/Models/notification.model";
+import {
+  INotificationEvent,
+  NOTIFICATION_CHANNEL,
+  notificationBus,
+} from "../../Utils/notifications/bus";
+
+const HEARTBEAT_MS = 25000;
 
 class NotificationService {
   constructor() {}
+
+  // بث مباشر (SSE): الاتصال بيفضل مفتوح، وأي إشعار جديد للعضو بيوصل في نفس اللحظة.
+  // الفرونت بيرجع للـ polling البطيء لو الاتصال قفل.
+  stream = async (req: Request, res: Response): Promise<void> => {
+    const userId = req.user!._id.toString();
+
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders?.();
+
+    res.write("retry: 5000\n\n");
+    res.write(`event: ready\ndata: {"ok":true}\n\n`);
+
+    const onNotification = (event: INotificationEvent): void => {
+      if (event.userId !== userId) return;
+      res.write(
+        `event: notification\ndata: ${JSON.stringify(event.notification)}\n\n`,
+      );
+    };
+
+    notificationBus.on(NOTIFICATION_CHANNEL, onNotification);
+
+    // ping دوري عشان الـ proxy ميقفلش الاتصال الساكت
+    const heartbeat = setInterval(() => {
+      res.write(": ping\n\n");
+    }, HEARTBEAT_MS);
+    heartbeat.unref?.();
+
+    const close = (): void => {
+      clearInterval(heartbeat);
+      notificationBus.off(NOTIFICATION_CHANNEL, onNotification);
+      if (!res.writableEnded) res.end();
+    };
+
+    req.on("close", close);
+    req.on("aborted", close);
+  };
 
   listAllNotification = async (
     req: Request,

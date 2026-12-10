@@ -3,6 +3,10 @@ import {
   notificationModel,
   NotificationTypeEnum,
 } from "../../DB/Models/notification.model";
+import {
+  NOTIFICATION_CHANNEL,
+  notificationBus,
+} from "./bus";
 
 export const sendNotification = async (data: {
   userId: Types.ObjectId;
@@ -14,7 +18,7 @@ export const sendNotification = async (data: {
   requestId?: Types.ObjectId;
 }): Promise<void> => {
   try {
-    await notificationModel.create({
+    const notification = await notificationModel.create({
       userId: data.userId,
       senderId: data.senderId,
       type: data.type,
@@ -22,6 +26,12 @@ export const sendNotification = async (data: {
       body: data.body,
       ...(data.donationId && { donationId: data.donationId }),
       ...(data.requestId && { requestId: data.requestId }),
+    });
+
+    // بعد ما اتحفظ: نبلّغ أي تاب مفتوح للعضو ده فورًا (SSE)
+    notificationBus.emit(NOTIFICATION_CHANNEL, {
+      userId: data.userId.toString(),
+      notification: notification.toObject(),
     });
   } catch (error) {
     // لو الاتصال اتقفل (نهاية الاختبارات مثلًا) مش بنلوّث اللوج

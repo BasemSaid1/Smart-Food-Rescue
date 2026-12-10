@@ -55,8 +55,15 @@ router.patch(
 router.patch(
   "/:requestId/pickup",
   authorization(RoleEnum.Charity),
-  validation(validators.requestIdParamsSchema),
+  validation(validators.pickupRequestSchema),
   requestService.pickupRequest,
+);
+
+router.patch(
+  "/:requestId/rate",
+  authorization(RoleEnum.Donor),
+  validation(validators.rateRequestSchema),
+  requestService.rateRequest,
 );
 
 router.patch(

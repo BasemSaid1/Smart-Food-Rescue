@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, errorMessage } from "../lib/api";
+import { API_BASE, api, errorMessage } from "../lib/api";
 import type { Notification } from "../types";
 import { formatDateTime } from "../lib/format";
 
+// لو البث المباشر شغال، السؤال الدوري بيبقى شبكة أمان بس (كل دقيقة ونص).
+// لو الاتصال قفل، بنرجع للسؤال العادي كل 20 ثانية مع تهدئة تدريجية.
 const POLL_MS = 20000;
+const LIVE_POLL_MS = 90000;
 const MAX_POLL_MS = 120000;
 
 export const NotificationBell = () => {
@@ -11,6 +14,7 @@ export const NotificationBell = () => {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notification[]>([]);
   const [error, setError] = useState("");
+  const [live, setLive] = useState(false);
   const container = useRef<HTMLDivElement>(null);
 
   // بيرجع false لو الطلب فشل (الباك إند بيعيد التشغيل مثلًا) بدل ما يمسح العداد
@@ -28,6 +32,12 @@ export const NotificationBell = () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
     let stopped = false;
+    let streamOpen = false;
+
+    const delayFor = (ok: boolean): number => {
+      const base = streamOpen ? LIVE_POLL_MS : POLL_MS;
+      return ok ? base : Math.min(base * 2 ** failures, MAX_POLL_MS);
+    };
 
     const schedule = (delay: number) => {
       if (stopped) return;
@@ -39,15 +49,57 @@ export const NotificationBell = () => {
 
       // تاب مش ظاهر = مفيش داعي نسأل
       if (document.hidden) {
-        schedule(POLL_MS);
+        schedule(delayFor(true));
         return;
       }
 
       const ok = await loadUnread();
 
       failures = ok ? 0 : failures + 1;
-      schedule(ok ? POLL_MS : Math.min(POLL_MS * 2 ** failures, MAX_POLL_MS));
+      schedule(delayFor(ok));
     };
+
+    // بث مباشر: أي إشعار جديد بيوصل من السيرفر في نفس اللحظة
+    let source: EventSource | undefined;
+
+    if (typeof EventSource !== "undefined") {
+      source = new EventSource(`${API_BASE}/notifications/stream`, {
+        withCredentials: true,
+      });
+
+      source.addEventListener("ready", () => {
+        streamOpen = true;
+        setLive(true);
+        failures = 0;
+      });
+
+      source.addEventListener("notification", (event) => {
+        setUnread((current) => current + 1);
+
+        try {
+          const payload = JSON.parse((event as MessageEvent).data) as
+            | Notification
+            | undefined;
+          if (payload?._id) {
+            setItems((current) =>
+              [payload, ...current.filter((item) => item._id !== payload._id)].slice(
+                0,
+                10,
+              ),
+            );
+          }
+        } catch {
+          // الرسالة مش JSON سليم: العداد اتحدّث وده اللي يهم
+        }
+      });
+
+      // EventSource بيعيد المحاولة لوحده (retry: 5000 من السيرفر)،
+      // إحنا بس بنرجّع السؤال الدوري للسرعة العادية
+      source.onerror = () => {
+        streamOpen = false;
+        setLive(false);
+      };
+    }
 
     void tick();
 
@@ -63,6 +115,7 @@ export const NotificationBell = () => {
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);
+      source?.close();
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [loadUnread]);
@@ -122,6 +175,12 @@ export const NotificationBell = () => {
             <path d="M13.7 21a2 2 0 0 1-3.4 0" />
           </svg>
           <span className="hidden sm:inline">Notifications</span>
+          {live ? (
+            <span
+              className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+              title="Live: new notifications arrive instantly"
+            />
+          ) : null}
         </span>
         {unread > 0 ? (
           <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-semibold text-white">

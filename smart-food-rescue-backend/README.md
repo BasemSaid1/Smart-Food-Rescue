@@ -53,8 +53,11 @@ already belongs to a non-admin account, and in production it also needs
 `CONFIRM_ADMIN_CREATION=true`.
 
 Every other account (donor or charity) is created from the signup screen or
-`POST /api/v1/auth/signup`, and can sign in immediately: there is no email
-confirmation step.
+`POST /api/v1/auth/signup`. Signup sends a 6-digit confirmation code to the
+address, and the account is only opened after that code is entered: the confirm
+screen comes right after the form and there is no way into the app from there
+without it. Accounts created before this step existed still get a banner at the
+top of the app with a "send verification code" button until they confirm.
 
 ### 3. Frontend
 
@@ -87,8 +90,33 @@ them with safe placeholders.
 | `WHITELIST`                                                    | comma separated CORS origins                                                                                        |
 | `GEMINI_API_KEY`                                               | optional; without it the rules engine answers everything                                                            |
 | `GEMINI_MODEL`                                                 | Gemini model id, defaults to `gemini-3.8-flash`                                                                     |
-| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD` | optional SMTP for the password reset link. Leave them empty and the link is printed in the backend terminal instead |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM` | optional SMTP. Used for the email confirmation code and the password reset link. Leave them empty and both are printed in the backend terminal instead (development only) |
 | `TEST_MONGO_URI`                                               | optional; the test database (`smart_food_rescue_test` by default)                                                   |
+
+`Config/dev.env.example` has every key with a safe placeholder: copy it to
+`Config/dev.env` and fill in your own values.
+
+### Turning on real emails
+
+The email confirmation code and the password reset link both go through the same
+SMTP settings, and they are the only way to deliver them: with nothing filled in
+the confirmation screen says it could not send the code and the backend log holds
+the reason. Fill these in for a working demo of signup and password reset.
+
+To send real email, add these five keys to `Config/dev.env`:
+
+```
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USERNAME=your.address@gmail.com
+EMAIL_PASSWORD=the-16-character-app-password
+EMAIL_FROM=Smart Food Rescue <your.address@gmail.com>
+```
+
+`EMAIL_PASSWORD` is an app password, not the normal Gmail password: Google
+account -> Security -> 2-Step Verification -> App passwords. Any SMTP provider
+works the same way (Brevo, Mailgun, Zoho, the university mail server). Port `587`
+uses STARTTLS and `465` uses direct TLS; the mailer picks the mode from the port.
 
 Admin bootstrap: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_FIRST_NAME`,
 `ADMIN_LAST_NAME` are read once by `npm run create-admin`, not at runtime.
@@ -154,11 +182,12 @@ Two lines look like errors and are not:
   capacity. It is not the key and not the code: the call is retried once, then
   the rules engine answers and everything keeps working. If it happens often,
   put another `GEMINI_MODEL` in `Config/dev.env`.
-- `http proxy error: /api/v1/notifications/unread ... ECONNREFUSED`.
+- `http proxy error: /api/v1/notifications/stream ... ECONNREFUSED`.
   `npm run dev` restarts the API on every save, so for a second or two nothing
-  listens on port 3650. The browser polls notifications every 20 seconds and one
-  poll landed in that gap. The bell now backs off when the API is down instead
-  of retrying every 20 seconds.
+  listens on port 3650. The browser keeps one live connection for notifications
+  (SSE) and also asks for the unread count as a safety net; a request that lands
+  in that gap reconnects by itself, and the polling drops back to its slower
+  pace while the connection is down.
 
 ## Where a place is saved
 
@@ -184,12 +213,112 @@ never take the same donation. Delivering sets the donation to `Completed` and
 fills `completedAt`. Every step is appended to `request.timeline` with a
 timestamp and the user who did it.
 
+Two checks sit on that flow:
+
+- **Pickup code.** Accepting a request generates a 4-digit `pickupCode` and
+  returns it to the donor. The donor shows it at collection and the charity
+  types it in to move the request to `PickedUp`; a wrong code is rejected with
+  `400`. The code is stored with `select: false`, so it only comes back on the
+  donor's own requests.
+- **Rating.** Once a request is `Delivered`, the donor can rate the charity 1 to
+  5 stars with an optional comment, one rating per request. Ratings feed the
+  average on the Impact page.
+
+## Email verification and password reset
+
+Both flows use email only. The code or link never appears on screen and is never
+printed in the terminal.
+
+**Signup.** `POST /api/v1/auth/signup` creates the account, generates a 6-digit
+code, stores only its hash with a 30 minute expiry, and emails it. The confirm
+screen comes right after the form and the app only opens once `POST
+/api/v1/auth/verify-email` accepts the code. `POST
+/api/v1/auth/resend-verification` issues a new code for a signed-in account.
+Accounts created before this step existed are the only ones that can sign in
+without confirming: they get a banner inside the app with the same code flow.
+
+**Forgot password.** `POST /api/v1/auth/forgot-password` answers the same way for
+every address (so nobody can probe which emails have accounts), and when the
+account exists it emails a link to `/reset-password?token=...`. `POST
+/api/v1/auth/reset-password` consumes that token once, checks the 30 minute
+expiry, saves the new password and signs out every other session of that user.
+
+**When sending fails** (no SMTP, wrong app password, connection refused,
+timeout), the user sees a plain message ("We could not send the code right now,
+please try again") and the reason goes to the backend log for whoever is running
+it:
+
+```
+[verifyEmail] Email send failed: connect ECONNREFUSED 127.0.0.1:2525
+[resetPassword] Email send failed: Invalid login: 535-5.7.8 Username and Password not accepted
+```
+
+The API answers `{ sent: false, failed: true }` so the screen can say so. Neither
+the code nor the reset token is ever put in the response or in the log, in any
+mode.
+
+### The email templates
+
+`Utils/email/mailer.ts` holds one HTML layout modelled on the template in the
+Social-Media-App-Backend repo: a 600px white card on a grey page, a green header
+band with the title and the project name, "Hello {name},", the block in the middle
+(the 6-digit code in a green pill, or a "Choose a new password" button), the
+expiry line, "If you did not ask for this...", "Best regards, Smart Food Rescue
+Team", and a grey footer with the copyright line.
+
+`renderVerificationEmail` and `renderResetPasswordEmail` both return the subject,
+an HTML body and a plain-text body (for clients that block HTML). Tests read the
+outbox instead of sending mail, so the code and the link in a test come from the
+same template a user receives.
+
+If an email does not arrive: check the backend terminal for the failure line,
+then the SMTP password (Gmail needs a 16-character app password, not the account
+password), then the port (`587` STARTTLS, `465` direct TLS), then spam.
+
+## Live notifications
+
+`GET /api/v1/notifications/stream` is a Server-Sent Events stream. Every
+notification is written to MongoDB first and then published on an in-process
+event bus (`Utils/notifications/bus.ts`), which pushes it to any open tab for
+that user. The bell listens to the stream and keeps a slow unread-count poll as a
+safety net, so a dropped connection falls back to the old behaviour instead of
+losing notifications.
+
+## Impact numbers
+
+`GET /api/v1/impact/summary` (any signed-in role) builds every number from the
+database: donations with `status: Completed` and a `completedAt`, grouped by
+month, by food category and by charity, plus the average rating from delivered
+requests. The frontend **Impact** page renders it directly, so nothing on that
+screen is typed by hand.
+
+## API docs
+
+With the backend running:
+
+- `http://localhost:3650/api-docs` - Swagger UI (served from a CDN, with a plain
+  HTML fallback when the CDN is blocked)
+- `http://localhost:3650/api-docs.json` - the OpenAPI 3 document
+
+The document covers auth, users, donations, requests (including the pickup code
+and rating), notifications, impact, admin and AI, with request bodies and the
+error shape.
+
+## Rate limits
+
+`Utils/rate-limit/limiters.ts` holds one limiter per sensitive route: login 10
+per 15 minutes, signup 10 per hour, token refresh 120 per 15 minutes, password
+reset 5 per hour, email verification 15 per 15 minutes, AI 30 per minute. Every
+limit answers `429` with a short message the frontend shows as-is.
+
 ## API
 
 ```
 POST   /api/v1/auth/signup
 POST   /api/v1/auth/login
 POST   /api/v1/auth/refresh-token
+POST   /api/v1/auth/verify-email               body: { email, code }
+POST   /api/v1/auth/resend-verification        (signed in)
 
 GET    /api/v1/users/profile
 PATCH  /api/v1/users/profile
@@ -209,15 +338,22 @@ GET    /api/v1/requests/incoming             (donor)
 GET    /api/v1/requests/:requestId
 PATCH  /api/v1/requests/:requestId/accept    (donor)
 PATCH  /api/v1/requests/:requestId/reject    (donor)
-PATCH  /api/v1/requests/:requestId/pickup    (charity)
+PATCH  /api/v1/requests/:requestId/pickup    (charity) body: { code }
 PATCH  /api/v1/requests/:requestId/deliver   (charity)
+PATCH  /api/v1/requests/:requestId/rate      (donor) body: { stars, comment? }
 PATCH  /api/v1/requests/:requestId/cancel
 
 GET    /api/v1/notifications
 GET    /api/v1/notifications/unread
+GET    /api/v1/notifications/stream           live Server-Sent Events stream
 PATCH  /api/v1/notifications/mark-as-read/:notificationId
 PATCH  /api/v1/notifications/mark-all-as-read
 DELETE /api/v1/notifications/delete/:notificationId
+
+GET    /api/v1/impact/summary                 meals, kg, charities, ratings
+
+GET    /api-docs                              Swagger UI
+GET    /api-docs.json                         OpenAPI document
 
 GET    /api/v1/admin/stats
 GET    /api/v1/admin/users                    filters: role, q, blocked, verificationStatus
@@ -243,11 +379,15 @@ src/
   DB/connection.ts             mongoose connection
   DB/Models/                   user, donation, request, notification
   Middlewares/                 validation.middleware, authentication.middleware
-  Modules/                     Auth, User, Donation, Request, Notifications, Admin, Ai
+  Modules/                     Auth, User, Donation, Request, Notifications, Impact, Admin, Ai
+  docs/openapi.ts              OpenAPI 3 document, served at /api-docs
   Types/express.d.ts           req.user / req.decoded
   Utils/
     response/error.response.ts typed exceptions + global error handler
-    security/                  hash.ts, token.ts (access + refresh per role)
+    security/                  hash.ts, token.ts (access + refresh per role), session.ts, email-verification.ts
+    rate-limit/limiters.ts     one limiter per sensitive route
+    notifications/             bus.ts (in-process event bus), send.notification.ts
+    email/mailer.ts            SMTP: confirmation code + password reset link
     enums/                     user.enum.ts, donation.enum.ts
     events/                    notification.events.ts
     multer/local.multer.ts     image uploads to ./uploads
@@ -268,12 +408,13 @@ with arrow-function handlers exported as `new XService()`. Responses are
 ## Tests and evaluation
 
 ```bash
-npm test        # unit tests: rules, eligibility, request service, Gemini retry, geo
+npm test        # unit tests: rules, eligibility, request service, Gemini retry, geo,
+                # pickup code, ratings, impact summary, email verification
 npm run eval    # 30 labelled donations + 4 scenario cases against a distance baseline
 ```
 
-`npm test` needs MongoDB on `127.0.0.1:27017` and uses a separate database
-(`smart_food_rescue_test`), so it never touches the demo data.
+`npm test` runs 101 tests and needs MongoDB on `127.0.0.1:27017`, using a
+separate database (`smart_food_rescue_test`), so it never touches the demo data.
 
 `npm run eval` prints the top-1 and top-3 hit rate of the rules engine next to a
 distance-only baseline, the four scenario cases, and the matching time against
@@ -283,5 +424,6 @@ the 2-minute posting target.
 
 `Utils/constants/impact.ts` converts kg to meals with `MEALS_PER_KG = 2.5`. That
 ratio is an educational estimate, not an official nutrition figure, and it is the
-only place it is defined. The platform does not certify food safety; expiry times
-are set by the donor.
+only place it is defined: the Impact page, the API and the admin dashboard all
+read it from there. The platform does not certify food safety; expiry times are
+set by the donor.

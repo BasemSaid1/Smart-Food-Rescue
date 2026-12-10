@@ -5,6 +5,7 @@ import {
   ILoginDTO,
   IResetPasswordDTO,
   ISignupDTO,
+  IVerifyEmailDTO,
 } from "./auth.dto";
 
 import { UserModel } from "../../DB/Models/user.model";
@@ -28,7 +29,6 @@ import {
   rotateSession,
 } from "../../Utils/security/session";
 
-import { sendResetPasswordEmail } from "../../Utils/email/mailer";
 
 import {
   REFRESH_COOKIE,
@@ -41,6 +41,13 @@ import { RoleEnum, VerificationStatusEnum } from "../../Utils/enums/user.enum";
 
 import { FoodCategoryEnum } from "../../Utils/enums/donation.enum";
 import { env } from "../../Config/config.service";
+import {
+  consumeVerificationCode,
+  deliverVerificationCode,
+  newVerificationCode,
+  sendResetEmail,
+} from "../../Utils/security/email-verification";
+import type { IDeliveryResult } from "../../Utils/security/email-verification";
 
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
@@ -126,6 +133,33 @@ class AuthService {
       },
     );
 
+    // كود تأكيد الإيميل: بيتبعت على البريد، ولو مفيش SMTP بيتطبع في التيرمنال
+    // وبيترجع في وضع التطوير بس عشان الديمو يشتغل من غير بريد
+    const verification = newVerificationCode();
+
+    await UserModel.updateOne(
+      { _id: user!._id },
+      {
+        $set: {
+          emailVerificationCodeHash: verification.hash,
+          emailVerificationExpiresAt: verification.expiresAt,
+        },
+      },
+    );
+
+    const delivery = await deliverVerificationCode({
+      to: user!.email,
+      code: verification.code,
+      userName: user!.firstName,
+    });
+
+    // مفيش كود بيرجع للفرونت: الإيميل هو الطريقة الوحيدة
+    const verificationPayload = {
+      verified: false,
+      sent: delivery.sent,
+      failed: delivery.failed,
+    };
+
     return res.status(201).json({
       status: "success",
       message: "Account Created Successfully",
@@ -137,6 +171,70 @@ class AuthService {
           email: user!.email,
           role: user!.role,
         },
+        verification: verificationPayload,
+      },
+    });
+  };
+
+  // تأكيد الإيميل بكود 6 أرقام
+  verifyEmail = async (req: Request, res: Response): Promise<Response> => {
+    const { email, code }: IVerifyEmailDTO = req.body;
+
+    await consumeVerificationCode({ email, code });
+
+    return res.status(200).json({
+      status: "success",
+      message: "Email Verified Successfully",
+      data: { email, verified: true },
+    });
+  };
+
+  // إعادة إرسال كود التأكيد لحساب مسجل
+  resendVerification = async (
+    req: Request,
+    res: Response,
+  ): Promise<Response> => {
+    const user = await UserModel.findById(req.user!._id).select(
+      "email confirmedAt firstName",
+    );
+
+    if (!user) throw new UnauthorizedExceptions("User Not Found");
+
+    if (user.confirmedAt) {
+      return res.status(200).json({
+        status: "success",
+        message: "This email is already verified",
+        data: { verified: true, sent: false },
+      });
+    }
+
+    const verification = newVerificationCode();
+
+    await UserModel.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          emailVerificationCodeHash: verification.hash,
+          emailVerificationExpiresAt: verification.expiresAt,
+        },
+      },
+    );
+
+    const delivery = await deliverVerificationCode({
+      to: user.email,
+      code: verification.code,
+      userName: user.firstName ?? "there",
+    });
+
+    return res.status(200).json({
+      status: "success",
+      message: delivery.sent
+        ? "Verification code sent"
+        : "We could not send the verification email right now, please try again",
+      data: {
+        verified: false,
+        sent: delivery.sent,
+        failed: delivery.failed,
       },
     });
   };
@@ -238,9 +336,9 @@ class AuthService {
 
     const user = await UserModel.findOne({
       email,
-    }).select("email blockedAt");
+    }).select("email blockedAt firstName");
 
-    let resetToken: string | undefined;
+    let delivery: IDeliveryResult | undefined;
 
     if (user && !user.blockedAt) {
       const { token, hash } = newResetToken();
@@ -255,8 +353,6 @@ class AuthService {
         },
       );
 
-      resetToken = token;
-
       const base =
         env.FRONTEND_URL ||
         (env.WHITELIST ?? "").split(",")[0]?.trim() ||
@@ -265,37 +361,21 @@ class AuthService {
       const link = `${base}/reset-password?token=${token}`;
       const minutes = RESET_TOKEN_TTL_MS / 60000;
 
-      void sendResetPasswordEmail({
+      // الإيميل هو الطريقة الوحيدة: مفيش لينك بيرجع في الرد
+      delivery = await sendResetEmail({
         to: email,
         link,
         minutes,
-      })
-        .then((sent) => {
-          if (!sent && env.MODE !== "PRODUCTION") {
-            console.log(
-              `[resetPassword] SMTP not configured, link for ${email}: ${link} (valid ${minutes} minutes)`,
-            );
-          }
-
-          if (!sent && env.MODE === "PRODUCTION") {
-            console.warn(
-              "[resetPassword] SMTP is not configured, no email sent",
-            );
-          }
-        })
-        .catch((error: unknown) => {
-          console.error("[resetPassword] sending the email failed", error);
-        });
+        userName: user.firstName ?? "there",
+      });
     }
 
-    // نفس الرد سواء الإيميل موجود أو لا
-    const data = env.MODE === "PRODUCTION" || !resetToken ? {} : { resetToken };
-
+    // نفس الرد سواء الإيميل موجود أو لا، عشان محدش يعرف مين عنده حساب
     return res.status(200).json({
       status: "success",
       message:
-        "If this email has an account, a password reset link has been generated",
-      data,
+        "If this email has an account, a password reset link is on its way",
+      data: { failed: Boolean(delivery?.failed) },
     });
   };
 

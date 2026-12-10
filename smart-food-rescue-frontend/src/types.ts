@@ -51,6 +51,8 @@ export interface User {
   verifiedAt?: string;
   location?: Point;
   blockedAt?: string;
+  // تاريخ تأكيد الإيميل، فاضي يعني الحساب لسه مش متأكد
+  confirmedAt?: string;
   createdAt: string;
 }
 
@@ -114,6 +116,15 @@ export interface FoodRequest {
   createdAt: string;
   // المسافة بين الجمعية ومكان الاستلام، الباك إند بيحسبها
   distanceKm?: number | null;
+  // كود الاستلام 4 أرقام: بيتعمل وقت القبول، المتبرع بيشوفه والجمعية بتكتبه
+  pickupCode?: string | null;
+  pickupConfirmedAt?: string;
+  rating?: {
+    stars: number;
+    comment?: string;
+    at: string;
+    by?: string;
+  };
 }
 
 export interface Notification {
@@ -180,6 +191,40 @@ export interface MonthlyPoint {
   kg: number;
   meals: number;
   donations: number;
+}
+
+export interface ImpactTotals {
+  kgRescued: number;
+  mealsRescued: number;
+  donationsCompleted: number;
+  charitiesServed: number;
+  charitiesRegistered: number;
+  donorsActive: number;
+  deliveries: number;
+  averageRating: number | null;
+  ratingsCount: number;
+}
+
+export interface ImpactCategoryRow {
+  category: FoodCategory;
+  kg: number;
+  meals: number;
+  donations: number;
+}
+
+export interface ImpactCharityRow {
+  id: string;
+  name: string;
+  kg: number;
+  deliveries: number;
+}
+
+export interface ImpactSummary {
+  totals: ImpactTotals;
+  monthly: MonthlyPoint[];
+  categories: ImpactCategoryRow[];
+  topCharities: ImpactCharityRow[];
+  generatedAt: string;
 }
 
 export const CATEGORIES: FoodCategory[] = [

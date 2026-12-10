@@ -7,7 +7,6 @@ export const ForgotPassword = () => {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
-  const [devToken, setDevToken] = useState("");
   const [loading, setLoading] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
@@ -15,12 +14,10 @@ export const ForgotPassword = () => {
     setError("");
     setLoading(true);
     try {
-      const response = await api<{ resetToken?: string }>(
-        "/auth/forgot-password",
-        { method: "POST", body: { email } },
-      );
-      // في التطوير بس الـ API بيرجّع التوكن، عشان نجرّب من غير SMTP
-      setDevToken(response.data.resetToken ?? "");
+      await api("/auth/forgot-password", {
+        method: "POST",
+        body: { email },
+      });
       setSent(true);
     } catch (caught) {
       setError(errorMessage(caught));
@@ -45,19 +42,12 @@ export const ForgotPassword = () => {
             <div className="space-y-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
               <p>
                 If this email has an account, a reset link is on its way. The
-                link is valid for 30 minutes.
+                link is valid for 30 minutes and works once.
               </p>
-              {devToken ? (
-                <p>
-                  Development mode:{" "}
-                  <Link
-                    className="font-medium underline"
-                    to={`/reset-password?token=${devToken}`}
-                  >
-                    open the reset page
-                  </Link>
-                </p>
-              ) : null}
+              <p className="text-xs">
+                Nothing arrived after a few minutes? Check the spam folder, then
+                try again.
+              </p>
             </div>
           ) : (
             <>

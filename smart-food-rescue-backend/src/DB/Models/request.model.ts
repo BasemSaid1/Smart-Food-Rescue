@@ -8,6 +8,13 @@ export interface IRequestTimeline {
   note?: string;
 }
 
+export interface IRequestRating {
+  stars: number;
+  comment?: string;
+  by: Types.ObjectId;
+  at: Date;
+}
+
 export interface IFoodRequest {
   _id: Types.ObjectId;
   donationId: Types.ObjectId;
@@ -19,10 +26,25 @@ export interface IFoodRequest {
   openKey?: string;
   note?: string;
   rejectionReason?: string;
+  // كود الاستلام: المتبرع بيقوله للجمعية وقت التسليم (مخفي عن الجمعية في الـ API)
+  pickupCode?: string;
+  pickupConfirmedAt?: Date;
+  // تقييم المتبرع للجمعية بعد التسليم
+  rating?: IRequestRating;
   timeline: IRequestTimeline[];
   createdAt: Date;
   updatedAt?: Date;
 }
+
+const ratingSchema = new Schema<IRequestRating>(
+  {
+    stars: { type: Number, required: true, min: 1, max: 5 },
+    comment: { type: String, trim: true, maxlength: 300 },
+    by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    at: { type: Date, required: true, default: Date.now },
+  },
+  { _id: false },
+);
 
 const timelineSchema = new Schema<IRequestTimeline>(
   {
@@ -55,6 +77,10 @@ export const requestSchema = new Schema<IFoodRequest>(
     openKey: { type: String },
     note: { type: String, trim: true, maxlength: 500 },
     rejectionReason: { type: String, trim: true, maxlength: 500 },
+    // select: false: كود الاستلام مايرجعش في أي استعلام عادي، بيتقرأ بـ +pickupCode
+    pickupCode: { type: String, select: false },
+    pickupConfirmedAt: Date,
+    rating: { type: ratingSchema },
     timeline: { type: [timelineSchema], default: [] },
   },
   { timestamps: true },
@@ -66,6 +92,7 @@ requestSchema.index({ donationId: 1, charityId: 1, status: 1 });
 requestSchema.index({ openKey: 1 }, { unique: true, sparse: true });
 requestSchema.index({ charityId: 1, createdAt: -1 });
 requestSchema.index({ donorId: 1, createdAt: -1 });
+requestSchema.index({ "rating.stars": 1 });
 
 export const RequestModel: Model<IFoodRequest> = model<IFoodRequest>(
   "FoodRequest",

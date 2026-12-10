@@ -43,3 +43,9 @@ export const aiLimiter = make(
   30,
   "Too many AI requests, slow down a bit",
 );
+
+export const verifyEmailLimiter = make(
+  15 * 60 * 1000,
+  15,
+  "Too many verification attempts, try again in a few minutes",
+);

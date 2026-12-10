@@ -2,11 +2,13 @@ import { validation } from "../../Middlewares/validation.middleware";
 import authService from "./auth.service";
 import * as validators from "../Auth/auth.validation";
 import { Router } from "express";
+import { authentication } from "../../Middlewares/authentication.middleware";
 import {
   loginLimiter,
   passwordResetLimiter,
   refreshLimiter,
   signupLimiter,
+  verifyEmailLimiter,
 } from "../../Utils/rate-limit/limiters";
 
 const router = Router();
@@ -29,6 +31,21 @@ router.post(
 router.post("/refresh-token", refreshLimiter, authService.refreshToken);
 
 router.post("/logout", authService.logout);
+
+router.post(
+  "/verify-email",
+  verifyEmailLimiter,
+  validation(validators.verifyEmailSchema),
+  authService.verifyEmail,
+);
+
+// إعادة إرسال الكود لحساب مسجل
+router.post(
+  "/resend-verification",
+  authentication(),
+  verifyEmailLimiter,
+  authService.resendVerification,
+);
 
 router.post(
   "/forgot-password",

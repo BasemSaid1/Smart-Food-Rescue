@@ -9,6 +9,9 @@ const isLocalAbsolute = (value: string): boolean =>
 
 const BASE = !RAW || isLocalAbsolute(RAW) ? "/api/v1" : RAW;
 
+// المسار الأساسي للـ API، مستخدم كمان في بث الإشعارات (SSE)
+export const API_BASE = BASE;
+
 export const API_ORIGIN = BASE.startsWith("http")
   ? BASE.replace(/\/api\/v1\/?$/, "")
   : "";

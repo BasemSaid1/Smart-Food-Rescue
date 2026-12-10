@@ -1,7 +1,10 @@
 import { Request, Response } from "express";
+import { randomInt } from "node:crypto";
 import { parsePagination } from "../../Utils/pagination";
 import {
   ICreateRequestDTO,
+  IPickupRequestDTO,
+  IRateRequestDTO,
   IRejectRequestDTO,
   IRequestIdParamsDTO,
 } from "./request.dto";
@@ -55,6 +58,9 @@ const isDuplicateKeyError = (error: unknown): boolean =>
   typeof error === "object" &&
   error !== null &&
   (error as { code?: number }).code === 11000;
+
+// كود استلام 4 أرقام: المتبرع بيقوله للجمعية وقت الاستلام
+const newPickupCode = (): string => String(randomInt(1000, 10000));
 
 const assertParticipant = ({
   request,
@@ -239,6 +245,7 @@ class RequestService {
 
     const [requests, total] = await Promise.all([
       RequestModel.find(filter)
+        .select("+pickupCode")
         .populate("donationId", donationFields)
         .populate(
           "charityId",
@@ -284,14 +291,18 @@ class RequestService {
       role: req.user!.role,
     });
 
-    const request = await RequestModel.findById(requestId)
+    const detailQuery = RequestModel.findById(requestId)
       .populate("donationId", donationFields)
       .populate(
         "charityId",
         "firstName lastName organizationName address phone location",
       )
-      .populate("donorId", "firstName lastName organizationName address phone")
-      .lean();
+      .populate("donorId", "firstName lastName organizationName address phone");
+
+    // كود الاستلام للمتبرع بس
+    if (req.user!.role === RoleEnum.Donor) detailQuery.select("+pickupCode");
+
+    const request = await detailQuery.lean();
 
     const row = request as unknown as {
       donationId?: { location?: unknown } | null;
@@ -349,10 +360,13 @@ class RequestService {
     if (!claimed)
       throw new BadRequestsExceptions("Donation is no longer available");
 
+    const pickupCode = newPickupCode();
+
     const updated = await RequestModel.findOneAndUpdate(
       { _id: requestId, status: RequestStatusEnum.Pending },
       {
         status: RequestStatusEnum.Accepted,
+        pickupCode,
         $push: {
           timeline: {
             status: RequestStatusEnum.Accepted,
@@ -412,10 +426,11 @@ class RequestService {
       title: claimed.title,
     });
 
+    // كود الاستلام بيرجع للمتبرع بس (هو اللي بيقوله للجمعية)
     return res.status(200).json({
       status: "success",
       message: "Request Accepted Successfully",
-      data: { request: updated },
+      data: { request: updated, pickupCode },
     });
   };
 
@@ -479,8 +494,10 @@ class RequestService {
     const { requestId }: IRequestIdParamsDTO = req.params as {
       requestId: string;
     };
+    const { code }: IPickupRequestDTO = req.body as IPickupRequestDTO;
 
-    const request = await RequestModel.findById(requestId);
+    // الكود مخفي بـ select: false، فبنطلبه صريح هنا
+    const request = await RequestModel.findById(requestId).select("+pickupCode");
     if (!request) throw new NotFoundExceptions("Request Not Found");
 
     if (!request.charityId.equals(req.user!._id))
@@ -489,10 +506,21 @@ class RequestService {
     if (request.status !== RequestStatusEnum.Accepted)
       throw new BadRequestsExceptions("Request must be accepted first");
 
+    if (!request.pickupCode)
+      throw new BadRequestsExceptions(
+        "This request has no pickup code yet, ask the donor to accept it again",
+      );
+
+    if (request.pickupCode !== code)
+      throw new BadRequestsExceptions(
+        "Wrong pickup code, ask the donor for the 4-digit code",
+      );
+
     const updated = await RequestModel.findOneAndUpdate(
       { _id: requestId, status: RequestStatusEnum.Accepted },
       {
         status: RequestStatusEnum.PickedUp,
+        pickupConfirmedAt: new Date(),
         $push: {
           timeline: {
             status: RequestStatusEnum.PickedUp,
@@ -630,8 +658,7 @@ class RequestService {
     });
   };
 
-  cancelRequest = async (req: Request, res: Response): Promise<Response> => {
-    const { requestId }: IRequestIdParamsDTO = req.params as {
+  cancelRequest = async (req: Request, res: Response): Promise<Response> => {    const { requestId }: IRequestIdParamsDTO = req.params as {
       requestId: string;
     };
 
@@ -712,6 +739,69 @@ class RequestService {
     return res.status(200).json({
       status: "success",
       message: "Request Cancelled Successfully",
+      data: { request: updated },
+    });
+  };
+
+  // تقييم المتبرع للجمعية بعد التسليم (نجوم 1-5)
+  rateRequest = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+    const { stars, comment }: IRateRequestDTO = req.body as IRateRequestDTO;
+
+    const request = await RequestModel.findById(requestId);
+    if (!request) throw new NotFoundExceptions("Request Not Found");
+
+    if (!request.donorId.equals(req.user!._id))
+      throw new ForbiddenExceptions("Only the donor can rate this request");
+
+    if (request.status !== RequestStatusEnum.Delivered)
+      throw new BadRequestsExceptions(
+        "You can rate the charity after the food is delivered",
+      );
+
+    if (request.rating)
+      throw new BadRequestsExceptions("This request is already rated");
+
+    const updated = await RequestModel.findOneAndUpdate(
+      {
+        _id: requestId,
+        status: RequestStatusEnum.Delivered,
+        rating: { $exists: false },
+      },
+      {
+        $set: {
+          rating: {
+            stars,
+            ...(comment && { comment }),
+            by: req.user!._id,
+            at: new Date(),
+          },
+        },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (!updated)
+      throw new BadRequestsExceptions("This request is already rated");
+
+    const donation = await DonationModel.findById(request.donationId);
+
+    if (donation) {
+      notificationEvents.emit("requestRated", {
+        to: request.charityId,
+        sender: req.user!,
+        donationId: donation._id,
+        requestId: request._id,
+        title: donation.title,
+        stars,
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Thanks for rating",
       data: { request: updated },
     });
   };

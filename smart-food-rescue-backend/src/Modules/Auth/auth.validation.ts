@@ -76,6 +76,15 @@ export const signupSchema = {
     }),
 };
 
+export const verifyEmailSchema = {
+  body: z.strictObject({
+    email: z.email({ error: "Invalid Email Address" }),
+    code: z
+      .string({ error: "Verification code is required" })
+      .regex(/^\d{6}$/, { error: "Verification code is 6 digits" }),
+  }),
+};
+
 export const forgotPasswordSchema = {
   body: z.strictObject({
     email: z.email({ error: "Invalid Email Address" }),

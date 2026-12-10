@@ -6,6 +6,89 @@ import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
 import { distanceLabel, formatDateTime, personName } from "../../lib/format";
 
+// تقييم المتبرع للجمعية بعد التسليم: نجوم من 1 لـ 5 + تعليق اختياري
+const RatingForm = ({
+  requestId,
+  onDone,
+}: {
+  requestId: string;
+  onDone: () => void;
+}) => {
+  const [stars, setStars] = useState(0);
+  const [comment, setComment] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+
+    try {
+      await api(`/requests/${requestId}/rate`, {
+        method: "PATCH",
+        body: { stars, ...(comment.trim() ? { comment: comment.trim() } : {}) },
+      });
+      onDone();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3"
+    >
+      <p className="text-sm font-medium">
+        How was the pickup with this charity?
+      </p>
+      <p className="text-xs text-slate-500">
+        Your rating is what builds the trust score on the Impact page.
+      </p>
+
+      {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+
+      <div className="mt-2 flex items-center gap-1">
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-label={`${value} stars`}
+            onClick={() => setStars(value)}
+            className={`text-2xl leading-none ${
+              value <= stars ? "text-amber-500" : "text-slate-300"
+            }`}
+          >
+            ★
+          </button>
+        ))}
+        <span className="ml-2 text-xs text-slate-500">
+          {stars > 0 ? `${stars} / 5` : "Tap to rate"}
+        </span>
+      </div>
+
+      <textarea
+        className="input mt-2 h-16 resize-none"
+        placeholder="Anything the next donor should know? (optional)"
+        maxLength={300}
+        value={comment}
+        onChange={(event) => setComment(event.target.value)}
+      />
+
+      <button
+        className="btn-primary mt-2"
+        type="submit"
+        disabled={busy || stars < 1}
+      >
+        {busy ? "Sending..." : "Send rating"}
+      </button>
+    </form>
+  );
+};
+
 export const IncomingRequests = () => {
   const [requests, setRequests] = useState<FoodRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,11 +115,23 @@ export const IncomingRequests = () => {
   const act = async (requestId: string, action: "accept" | "reject") => {
     setError("");
     try {
-      await api(`/requests/${requestId}/${action}`, {
-        method: "PATCH",
-        body: {},
-      });
+      const response = await api<{ pickupCode?: string | null }>(
+        `/requests/${requestId}/${action}`,
+        { method: "PATCH", body: {} },
+      );
+
+      // كود الاستلام بيرجع مع القبول، بنحطه في الصف على طول من غير ما نعيد التحميل
+      const pickupCode = response.data?.pickupCode ?? null;
+
       await load();
+
+      if (pickupCode) {
+        setRequests((current) =>
+          current.map((item) =>
+            item._id === requestId ? { ...item, pickupCode } : item,
+          ),
+        );
+      }
     } catch (caught) {
       setError(errorMessage(caught));
     }
@@ -133,6 +228,34 @@ export const IncomingRequests = () => {
                     Reject
                   </button>
                 </div>
+              ) : null}
+
+              {request.status === "Accepted" && request.pickupCode ? (
+                <div className="mt-3 rounded-lg border border-brand-200 bg-brand-50 px-3 py-3">
+                  <p className="text-xs uppercase tracking-wide text-brand-700">
+                    Pickup code
+                  </p>
+                  <p className="mt-1 text-2xl font-semibold tracking-[0.3em] text-brand-800">
+                    {request.pickupCode}
+                  </p>
+                  <p className="mt-1 text-xs text-brand-900/80">
+                    Show this code to the charity when they collect the food.
+                    They type it in their app to confirm the pickup, so nobody
+                    else can claim your donation.
+                  </p>
+                </div>
+              ) : null}
+
+              {request.status === "Delivered" && !request.rating ? (
+                <RatingForm requestId={request._id} onDone={() => void load()} />
+              ) : null}
+
+              {request.rating ? (
+                <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  You rated this charity {"★".repeat(request.rating.stars)} (
+                  {request.rating.stars}/5)
+                  {request.rating.comment ? ` - "${request.rating.comment}"` : ""}
+                </p>
               ) : null}
             </div>
           );
