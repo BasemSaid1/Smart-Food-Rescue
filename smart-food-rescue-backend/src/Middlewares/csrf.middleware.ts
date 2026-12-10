@@ -3,10 +3,33 @@ import { ForbiddenExceptions } from "../Utils/response/error.response";
 import {
   ACCESS_COOKIE,
   CSRF_COOKIE,
+  REFRESH_COOKIE,
   parseCookies,
 } from "../Utils/security/cookies";
 
 const UNSAFE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
+
+// المسارات اللي مش معتمدة على جلسة قائمة أصلًا: الدخول والتسجيل واستعادة
+// كلمة المرور وتأكيد الإيميل. دي بس اللي بتتخطى فحص CSRF.
+// refresh-token و logout و resend-verification بيعتمدوا على الكوكيز،
+// فبيتفحصوا زي أي مسار تاني.
+const SESSIONLESS_PATHS = [
+  "/api/v1/auth/signup",
+  "/api/v1/auth/login",
+  "/api/v1/auth/forgot-password",
+  "/api/v1/auth/reset-password",
+  "/api/v1/auth/verify-email",
+];
+
+// بنشيل السلاش الأخير وأي query string قبل المقارنة
+export const normalizePath = (path: string): string => {
+  const [base] = path.split("?");
+  const clean = (base ?? path).replace(/\/+$/, "");
+  return clean === "" ? "/" : clean;
+};
+
+export const isSessionlessPath = (path: string): boolean =>
+  SESSIONLESS_PATHS.includes(normalizePath(path));
 
 // حماية CSRF بطريقة double submit: كوكي + هيدر لازم يكونوا نفس القيمة.
 // الطلبات اللي بتيجي بـ Bearer (سكربتات / curl) مستثناة لأن الكوكيز مش بتتستخدم فيها
@@ -17,17 +40,17 @@ export const csrfProtection = (
 ): void => {
   if (!UNSAFE_METHODS.includes(req.method)) return next();
 
-  // مسارات الدخول والخروج واستعادة الباسورد مش بتعمل حاجة باسم جلسة قائمة،
-  // ومحتاجة تشتغل قبل ما يبقى فيه توكن CSRF أصلًا
-  if (req.path.startsWith("/api/v1/auth")) return next();
+  // المسارات اللي بتشتغل قبل ما يبقى فيه جلسة أصلًا
+  if (isSessionlessPath(req.path)) return next();
 
   // سكربتات و curl اللي بتبعت Bearer مش بتستخدم الكوكيز
   if (req.headers.authorization) return next();
 
   const cookies = parseCookies(req.headers.cookie);
 
-  // مفيش جلسة بالكوكي = مفيش هجوم CSRF ممكن
-  if (!cookies[ACCESS_COOKIE]) return next();
+  // أي كوكي جلسة (access أو refresh) معناه إن الطلب بيتنفذ باسم الجلسة،
+  // فلازم يتفحص حتى لو الـ access token نفسه خلص وقته
+  if (!cookies[ACCESS_COOKIE] && !cookies[REFRESH_COOKIE]) return next();
 
   const cookieToken = cookies[CSRF_COOKIE];
   const headerToken = req.headers["x-csrf-token"];

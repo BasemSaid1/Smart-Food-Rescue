@@ -17,6 +17,7 @@ import type {
 } from "../../types";
 import { ErrorBox, Spinner } from "../../components/Spinner";
 import { useI18n } from "../../lib/i18n";
+import { monthNames } from "../../lib/dates";
 
 const StatCard = ({
   label,
@@ -34,8 +35,19 @@ const StatCard = ({
   </div>
 );
 
+const EN_KEYS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+// الشهر جاي "2026-11" أو "Nov"، بنعرضه بلغة الواجهة
+const monthLabel = (key: string, lang: "en" | "ar"): string => {
+  const months = monthNames(lang);
+  const match = /^(\d{4})-(\d{1,2})$/.exec(key);
+  if (match) return months[Number(match[2]) - 1] ?? key;
+  const index = EN_KEYS.indexOf(key.slice(0, 3).toLowerCase());
+  return index >= 0 ? months[index] : key;
+};
+
 export const AdminDashboard = () => {
-  const { t, formatNumber } = useI18n();
+  const { t, lang, formatNumber } = useI18n();
   const [overview, setOverview] = useState<StatsOverview | null>(null);
   const [monthly, setMonthly] = useState<MonthlyPoint[]>([]);
   const [stages, setStages] = useState<DeliveryStageRow[]>([]);
@@ -206,7 +218,7 @@ export const AdminDashboard = () => {
                 key={row.reason}
                 className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2"
               >
-                <span className="truncate">{row.reason}</span>
+                <span className="truncate">{t(row.reason)}</span>
                 <strong>{formatNumber(row.count)}</strong>
               </li>
             ))}
@@ -225,10 +237,14 @@ export const AdminDashboard = () => {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthly}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="month" fontSize={12} />
+                <XAxis
+                  dataKey="month"
+                  fontSize={12}
+                  tickFormatter={(value: string) => monthLabel(value, lang)}
+                />
                 <YAxis fontSize={12} />
                 <Tooltip />
-                <Bar dataKey="kg" fill="#16a34a" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="kg" fill="#0F7355" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

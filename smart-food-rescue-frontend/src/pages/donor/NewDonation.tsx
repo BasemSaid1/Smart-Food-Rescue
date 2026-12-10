@@ -411,7 +411,7 @@ export const NewDonation = () => {
 
                     <button
                       type="button"
-                      className="btn-ghost shrink-0 text-red-600"
+                      className="btn-ghost shrink-0 textdanger-600"
                       onClick={() => removeImage(index)}
                     >
                       {t("Remove")}
@@ -495,8 +495,8 @@ export const NewDonation = () => {
           <div
             className={`rounded-lg px-3 py-2 text-xs ${
               withinEstimate
-                ? "bg-emerald-50 text-emerald-700"
-                : "bg-amber-50 text-amber-800"
+                ? "bgbrand-50 textbrand-700"
+                : "bgwarn-50 textwarn-700"
             }`}
           >
             <p>

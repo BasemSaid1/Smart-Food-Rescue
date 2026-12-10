@@ -1,16 +1,16 @@
 import { useT } from "../lib/i18n";
 
 const colors: Record<string, string> = {
-  Available: "bg-emerald-100 text-emerald-700",
-  Reserved: "bg-amber-100 text-amber-700",
-  Completed: "bg-sky-100 text-sky-700",
-  Expired: "bg-slate-200 text-slate-600",
-  Cancelled: "bg-slate-200 text-slate-600",
-  Pending: "bg-amber-100 text-amber-700",
-  Accepted: "bg-brand-100 text-brand-700",
-  Rejected: "bg-red-100 text-red-700",
-  PickedUp: "bg-indigo-100 text-indigo-700",
-  Delivered: "bg-emerald-100 text-emerald-700",
+  Available: "bg-brand-50 text-brand-700",
+  Reserved: "bg-warn-50 text-warn-700",
+  Completed: "bg-ink-100 text-ink-600",
+  Expired: "bg-ink-100 text-ink-500",
+  Cancelled: "bg-ink-100 text-ink-500",
+  Pending: "bg-warn-50 text-warn-700",
+  Accepted: "bg-brand-50 text-brand-700",
+  Rejected: "bg-danger-50 text-danger-600",
+  PickedUp: "bg-ink-100 text-ink-700",
+  Delivered: "bg-brand-600 text-white",
 };
 
 // الحالة بتظهر بلغة الواجهة الحالية
@@ -20,7 +20,7 @@ export const StatusBadge = ({ status }: { status: string }) => {
   return (
     <span
       className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-        colors[status] ?? "bg-slate-100 text-slate-700"
+        colors[status] ?? "bg-ink-100 text-ink-600"
       }`}
     >
       {t(status)}

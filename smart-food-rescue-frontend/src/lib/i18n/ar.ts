@@ -517,4 +517,24 @@ export const ar: Record<string, string> = {
   "Use my location": "استخدم موقعي",
   "Tap the map or drag the pin to the exact spot. The pin is what gets saved.":
     "اضغط على الخريطة أو اسحب الدبوس للمكان بالظبط. اللي الدبوس عليه هو اللي هيتحفظ.",
+
+  // ===== شاشة الأثر =====
+  "Active donors": "متبرعين نشطين",
+  "Last updated": "آخر تحديث",
+  "{count} pickups": "{count} استلام",
+  "A meal is counted as 2.5 meals per kg of food, which is an estimate used for this project, not an official nutrition figure.":
+    "الوجبة محسوبة 2.5 وجبة لكل كجم أكل، وده تقدير مستخدم في المشروع مش رقم تغذية رسمي.",
+  // ===== شات الطلب =====
+  Messages: "الرسائل",
+  "Open messages": "افتح الرسايل",
+  "Hide messages": "اقفل الرسايل",
+  Send: "إرسال",
+  "Write a message": "اكتب رسالة",
+  "No messages yet. Say hello and confirm the pickup.":
+    "مفيش رسايل لسه. سلّم وقول ميعاد الاستلام.",
+  "Messages are only between you and {name}.":
+    "الرسايل بينك وبين {name} بس.",
+  "This request is closed, you can't send new messages":
+    "الطلب ده مقفول، ماينفعش تبعت رسائل جديدة",
+  "You are sending messages too fast": "بتبعت رسايل بسرعة، استنى شوية",
 };

@@ -13,8 +13,7 @@ import type { ImpactSummary } from "../types";
 import { EmptyState, ErrorBox, Spinner } from "../components/Spinner";
 import { formatDateTime } from "../lib/format";
 import { useI18n } from "../lib/i18n";
-
-const number = (value: number): string => value.toLocaleString("en-GB");
+import { monthNames } from "../lib/dates";
 
 const StatCard = ({
   label,
@@ -32,15 +31,20 @@ const StatCard = ({
   </div>
 );
 
-// الشهر جاي من الباك إند بصيغة 2026-11، بنعرضه "Nov"
-const monthLabel = (key: string): string => {
-  const [, month] = key.split("-");
-  const date = new Date(2020, Number(month) - 1, 1);
-  return date.toLocaleDateString("en-GB", { month: "short" });
+// الشهر جاي من الباك إند بصيغة 2026-11 (وأحيانًا "Nov")، بنعرضه بلغة الواجهة
+const EN_KEYS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+const monthLabel = (key: string, lang: "en" | "ar"): string => {
+  const months = monthNames(lang);
+  const match = /^(\d{4})-(\d{1,2})$/.exec(key);
+  if (match) return months[Number(match[2]) - 1] ?? key;
+  const index = EN_KEYS.indexOf(key.slice(0, 3).toLowerCase());
+  return index >= 0 ? months[index] : key;
 };
 
 export const Impact = () => {
-  const { t } = useI18n();
+  const { t, lang, formatNumber } = useI18n();
+  const number = (value: number): string => formatNumber(value);
   const [summary, setSummary] = useState<ImpactSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -140,7 +144,7 @@ export const Impact = () => {
             </div>
             <div className="card">
               <p className="text-xs uppercase tracking-wide text-slate-500">
-                Active donors
+                {t("Active donors")}
               </p>
               <p className="mt-1 text-lg font-semibold">
                 {number(totals.donorsActive)}
@@ -148,7 +152,7 @@ export const Impact = () => {
             </div>
             <div className="card">
               <p className="text-xs uppercase tracking-wide text-slate-500">
-                Last updated
+                {t("Last updated")}
               </p>
               <p className="mt-1 text-lg font-semibold">
                 {summary ? formatDateTime(summary.generatedAt) : "-"}
@@ -165,24 +169,24 @@ export const Impact = () => {
             <div className="h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthly}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" vertical={false} />
                   <XAxis
                     dataKey="month"
-                    tickFormatter={monthLabel}
-                    tick={{ fontSize: 12 }}
-                    stroke="#94a3b8"
+                    tickFormatter={(value: string) => monthLabel(value, lang)}
+                    tick={{ fontSize: 12, fill: "#6B7280" }}
+                    stroke="#D7DBDF"
                   />
-                  <YAxis tick={{ fontSize: 12 }} stroke="#94a3b8" />
+                  <YAxis tick={{ fontSize: 12, fill: "#6B7280" }} stroke="#D7DBDF" tickFormatter={(v: number) => number(v)} />
                   <Tooltip
                     formatter={(value: number) => [
                       t("{count} meals", { count: number(value) }),
                       t("Rescued"),
                     ]}
-                    labelFormatter={(label: string) => monthLabel(label)}
+                    labelFormatter={(label: string) => monthLabel(label, lang)}
                   />
                   <Bar
                     dataKey="meals"
-                    fill="#15803d"
+                    fill="#0A5741"
                     radius={[6, 6, 0, 0]}
                     isAnimationActive={false}
                   />
@@ -210,7 +214,7 @@ export const Impact = () => {
                       <div className="flex items-center justify-between text-sm">
                         <span className="font-medium">{t(row.category)}</span>
                         <span className="text-slate-500">
-                          {number(row.kg)} {t("kg")} - {number(row.meals)}{" "}
+                          {number(row.kg)} {t("kg")} · {number(row.meals)}{" "}
                           {t("meals")}
                         </span>
                       </div>
@@ -257,7 +261,7 @@ export const Impact = () => {
                         </span>
                       </div>
                       <span className="shrink-0 text-xs text-slate-500">
-                        {number(row.kg)} kg - {number(row.deliveries)} pickups
+                        {number(row.kg)} {t("kg")} · {t("{count} pickups", { count: number(row.deliveries) })}
                       </span>
                     </li>
                   ))}
@@ -267,8 +271,9 @@ export const Impact = () => {
           </div>
 
           <p className="text-xs text-slate-500">
-            A meal is counted as 2.5 meals per kg of food, which is an estimate
-            used for this project, not an official nutrition figure.
+            {t(
+              "A meal is counted as 2.5 meals per kg of food, which is an estimate used for this project, not an official nutrition figure.",
+            )}
           </p>
         </>
       ) : null}

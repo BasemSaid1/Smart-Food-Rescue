@@ -16,6 +16,12 @@ export default defineConfig({
         target: "http://localhost:3650",
         changeOrigin: false,
       },
+      // شات الطلبات: socket.io على نفس الباك إند (websocket)
+      "/socket.io": {
+        target: "http://localhost:3650",
+        changeOrigin: false,
+        ws: true,
+      },
     },
   },
 });

@@ -194,6 +194,20 @@ const arabic: Record<string, string> = {
   "Reason must be at least 3 characters": "السبب ٣ حروف على الأقل",
   "Scheduled time must be a valid date": "الموعد لازم يكون تاريخ صحيح",
   "windowMinutes must be between 15 and 240": "هامش الموعد من ١٥ لـ ٢٤٠ دقيقة",
+  // رسائل راوند الأمان والشات
+  "Messages Retrieved Successfully": "تم جلب الرسائل",
+  "Message Sent Successfully": "تم إرسال الرسالة",
+  "Messages Marked As Read": "تم تعليم الرسائل كمقروءة",
+  "Unread Messages Retrieved Successfully": "تم جلب عدد الرسائل غير المقروءة",
+  "Message must be Required": "الرسالة مطلوبة",
+  "Message must be at most 1000 characters": "الرسالة ١٠٠٠ حرف كحد أقصى",
+  "This request is closed, you can't send new messages":
+    "الطلب ده مقفول، ماينفعش تبعت رسائل جديدة",
+  "You are sending messages too fast": "بتبعت رسايل بسرعة، استنى شوية",
+  "Invalid or missing CSRF token, refresh the page and try again":
+    "التوكن الأمني ناقص أو غلط، حمّل الصفحة تاني وجرّب",
+  "Not Allowed By Cors": "الأصل ده مش مسموح",
+  "Invalid date": "تاريخ غير صحيح",
 };
 
 // رسائل فيها قيم متغيرة: بنستبدل الجزء الثابت ونسيب القيمة زي ما هي

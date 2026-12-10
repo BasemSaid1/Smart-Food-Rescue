@@ -7,14 +7,14 @@ import { timeLeft } from "../lib/format";
 
 const donationIcon = L.divIcon({
   className: "",
-  html: '<div style="width:16px;height:16px;border-radius:50%;background:#16a34a;border:3px solid white;box-shadow:0 0 0 1px #16a34a"></div>',
+  html: '<div style="width:16px;height:16px;border-radius:50%;background:#0F7355;border:3px solid white;box-shadow:0 0 0 1px #0F7355"></div>',
   iconSize: [16, 16],
   iconAnchor: [8, 8],
 });
 
 const selfIcon = L.divIcon({
   className: "",
-  html: '<div style="width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid white;box-shadow:0 0 0 1px #2563eb"></div>',
+  html: '<div style="width:16px;height:16px;border-radius:50%;background:#8C939B;border:3px solid white;box-shadow:0 0 0 1px #8C939B"></div>',
   iconSize: [16, 16],
   iconAnchor: [8, 8],
 });
@@ -38,8 +38,13 @@ export const DonationsMap = ({
     : [first?.location.lat ?? 30.0444, first?.location.lng ?? 31.2357];
 
   return (
-    <div className="h-72 overflow-hidden rounded-lg border border-slate-200 sm:h-80">
-      <MapContainer center={mapCenter} zoom={11} scrollWheelZoom>
+    <div className="h-[58vh] min-h-[340px] overflow-hidden rounded-lg border border-ink-200">
+      <MapContainer
+        center={mapCenter}
+        zoom={11}
+        scrollWheelZoom
+        style={{ height: "100%", minHeight: 288, width: "100%" }}
+      >
         <TileLayer
           attribution="&copy; OpenStreetMap contributors"
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -63,7 +68,7 @@ export const DonationsMap = ({
             <Popup>
               <strong>{donation.title}</strong>
               <br />
-              {donation.quantityKg} kg - {timeLeft(donation.expiresAt)}
+              {donation.quantityKg} {t("kg")} · {timeLeft(donation.expiresAt)}
             </Popup>
           </Marker>
         ))}

@@ -73,14 +73,14 @@ export const EmailVerifyBanner = () => {
   };
 
   return (
-    <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    <div className="mb-5 rounded-lg border borderwarn-100 bgwarn-50 px-4 py-3 text-sm textwarn-700">
       <p className="font-medium">{t("Your email is not verified yet")}</p>
       <p className="mt-1 text-xs">
         New accounts confirm their email during signup. This account was created
         before that step existed, and you can finish it here.
       </p>
 
-      {error ? <p className="mt-2 text-xs text-red-700">{error}</p> : null}
+      {error ? <p className="mt-2 text-xs textdanger-700">{error}</p> : null}
       {message ? <p className="mt-2 text-xs">{message}</p> : null}
       {step === "idle" ? (
         <button

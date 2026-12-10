@@ -8,6 +8,7 @@ import { distanceLabel, formatDateTime, personName } from "../../lib/format";
 import { TrackingTimeline } from "../../components/TrackingTimeline";
 import { PickupPanel } from "../../components/PickupPanel";
 import { CancelDialog } from "../../components/CancelDialog";
+import { RequestChat } from "../../components/RequestChat";
 import { useI18n } from "../../lib/i18n";
 
 // تقييم المتبرع للجمعية بعد التسليم: نجوم من 1 لـ 5 + تعليق اختياري
@@ -54,7 +55,7 @@ const RatingForm = ({
         {t("Your rating is what builds the trust score on the Impact page.")}
       </p>
 
-      {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-xs textdanger-600">{error}</p> : null}
 
       <div className="mt-2 flex items-center gap-1">
         {[1, 2, 3, 4, 5].map((value) => (
@@ -64,7 +65,7 @@ const RatingForm = ({
             aria-label={t("{count} stars", { count: value })}
             onClick={() => setStars(value)}
             className={`text-2xl leading-none ${
-              value <= stars ? "text-amber-500" : "text-slate-300"
+              value <= stars ? "textwarn-600" : "text-slate-300"
             }`}
           >
             ★
@@ -197,7 +198,7 @@ export const IncomingRequests = () => {
                         {away} {t("from the pickup point")}
                       </span>
                     ) : (
-                      <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">
+                      <span className="rounded-full bgwarn-50 px-2 py-0.5 font-medium textwarn-700">
                         {t(
                           "Distance unknown, the charity has no location saved",
                         )}
@@ -261,6 +262,17 @@ export const IncomingRequests = () => {
 
               <PickupPanel request={request} role="Donor" onChanged={load} />
 
+              <RequestChat
+                requestId={request._id}
+                otherName={personName(charity)}
+                unread={request.unreadMessages ?? 0}
+                canSend={
+                  request.status === "Pending" ||
+                  request.status === "Accepted" ||
+                  request.status === "PickedUp"
+                }
+              />
+
               {request.status === "Accepted" && request.pickupCode ? (
                 <div className="mt-3 rounded-lg border border-brand-200 bg-brand-50 px-3 py-3">
                   <p className="text-xs uppercase tracking-wide text-brand-700">
@@ -299,7 +311,7 @@ export const IncomingRequests = () => {
               ) : null}
 
               {request.rating ? (
-                <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                <p className="mt-3 rounded-lg bgbrand-50 px-3 py-2 text-xs textbrand-800">
                   {t("You rated this charity")} {"★".repeat(request.rating.stars)}{" "}
                   ({request.rating.stars}/5)
                   {request.rating.comment ? ` - "${request.rating.comment}"` : ""}

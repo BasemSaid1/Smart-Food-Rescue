@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../../lib/api";
-import type { Donation, FoodRequest } from "../../types";
+import type { Donation, FoodRequest, User } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
-import { distanceLabel } from "../../lib/format";
+import { distanceLabel, personName } from "../../lib/format";
 import { TrackingTimeline } from "../../components/TrackingTimeline";
 import { PickupPanel } from "../../components/PickupPanel";
 import { ProofUpload } from "../../components/ProofUpload";
 import { CancelDialog } from "../../components/CancelDialog";
+import { RequestChat } from "../../components/RequestChat";
 import { useI18n } from "../../lib/i18n";
 
 export const MyRequests = () => {
@@ -89,13 +90,13 @@ export const MyRequests = () => {
                 <div>
                   <p className="font-medium">{donation?.title ?? "Donation"}</p>
                   <p className="text-sm text-slate-500">
-                    {donation?.quantityKg ?? "-"} kg -{" "}
+                    {donation?.quantityKg ?? "-"} {t("kg")} ·{" "}
                     {donation?.pickupAddress ?? ""}
                   </p>
                   {away ? (
                     <p className="mt-1 text-xs text-slate-500">
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
-                        {away} from your charity
+                      <span className="rounded-full bg-ink-100 px-2 py-0.5 font-medium text-ink-700">
+                        {away} {t("from your charity")}
                       </span>
                     </p>
                   ) : null}
@@ -125,6 +126,17 @@ export const MyRequests = () => {
               />
 
               <ProofUpload request={request} onChanged={load} />
+
+              <RequestChat
+                requestId={request._id}
+                otherName={personName(request.donorId as User)}
+                unread={request.unreadMessages ?? 0}
+                canSend={
+                  request.status === "Pending" ||
+                  request.status === "Accepted" ||
+                  request.status === "PickedUp"
+                }
+              />
 
               <div className="mt-4 flex flex-wrap gap-2">
                 {request.status === "Accepted" ? (

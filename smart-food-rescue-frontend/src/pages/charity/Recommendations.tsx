@@ -113,7 +113,7 @@ export const Recommendations = () => {
       {loading ? <Spinner label="Scoring donations..." /> : null}
 
       {needsLocation ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div className="rounded-lg border borderwarn-100 bgwarn-50 px-4 py-3 text-sm textwarn-700">
           <p className="font-medium">
             {t("Your charity has no location saved.")}
           </p>

@@ -163,8 +163,8 @@ class DonationService {
     const query = req.query as unknown as Record<string, string | undefined>;
     const { page, limit } = parsePagination(query);
 
-    await expireOldDonations();
-
+    // قفل التبرعات المنتهية مسؤولية مهمة الصيانة بس (كل 5 دقايق)،
+    // مش كل قراءة للقايمة: ده كان بيكتب في الداتابيز مع كل طلب
     const filter: Record<string, unknown> = {
       freezedAt: { $exists: false },
       status: query.status ?? DonationStatusEnum.Available,
@@ -279,8 +279,7 @@ class DonationService {
     const query = req.query as unknown as Record<string, string | undefined>;
     const { page, limit } = parsePagination(query);
 
-    await expireOldDonations();
-
+    // نفس السبب: الانتهاء بيتحسب في مهمة الصيانة مش في كل قراءة
     const filter: Record<string, unknown> = {
       createdBy: req.user!._id,
       freezedAt: { $exists: false },

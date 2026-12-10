@@ -12,7 +12,7 @@ import { useI18n } from "../lib/i18n";
 
 const pin = L.divIcon({
   className: "",
-  html: '<div style="width:18px;height:18px;border-radius:50%;background:#16a34a;border:3px solid white;box-shadow:0 0 0 1px #16a34a"></div>',
+  html: '<div style="width:18px;height:18px;border-radius:50%;background:#0F7355;border:3px solid white;box-shadow:0 0 0 1px #0F7355"></div>',
   iconSize: [18, 18],
   iconAnchor: [9, 9],
 });
@@ -198,7 +198,12 @@ export const MapPicker = ({
       ) : null}
 
       <div className="h-56 overflow-hidden rounded-lg border border-slate-200 sm:h-64">
-        <MapContainer center={center} zoom={12} scrollWheelZoom>
+        <MapContainer
+          center={center}
+          zoom={12}
+          scrollWheelZoom
+          style={{ height: "100%", width: "100%" }}
+        >
           <TileLayer
             attribution="&copy; OpenStreetMap contributors"
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -231,7 +236,7 @@ export const MapPicker = ({
         Lat {safeLat.toFixed(5)}, Lng {safeLng.toFixed(5)}
       </p>
 
-      {note ? <p className="text-xs text-amber-700">{note}</p> : null}
+      {note ? <p className="text-xs textwarn-700">{note}</p> : null}
     </div>
   );
 };

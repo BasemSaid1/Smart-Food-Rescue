@@ -152,7 +152,7 @@ export const CharityBrowse = () => {
       </div>
 
       {user && !user.location ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div className="rounded-lg border borderwarn-100 bgwarn-50 px-4 py-3 text-sm textwarn-700">
           <p className="font-medium">
             {t("Your charity has no location saved, so distances are hidden.")}
           </p>
@@ -204,7 +204,7 @@ export const CharityBrowse = () => {
               {` - ${t(donation.storageType)} ${t("storage")}`}
             </p>
             {donation.eligibility && !donation.eligibility.eligible ? (
-              <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
+              <p className="mt-2 rounded bgwarn-50 px-2 py-1 text-xs textwarn-700">
                 {t("Not matchable")}: {donation.eligibility.reasons.join(", ")}
               </p>
             ) : null}

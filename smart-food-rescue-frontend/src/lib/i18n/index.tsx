@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { ar } from "./ar";
+import { dateLabel } from "../dates";
 
 export type Lang = "en" | "ar";
 
@@ -19,7 +20,7 @@ let currentLang: Lang = "en";
 export const getLang = (): Lang => currentLang;
 
 export const localeOf = (lang: Lang): string =>
-  lang === "ar" ? "ar-EG" : "en-GB";
+  lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
 
 // اللغة: من لينك ?lang=ar لو موجود، وإلا من آخر اختيار محفوظ
 const readStored = (): Lang => {
@@ -90,16 +91,8 @@ export const I18nProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const formatDate = useCallback(
-    (value: string | Date | null | undefined): string => {
-      if (!value) return "-";
-      const date = value instanceof Date ? value : new Date(value);
-      if (Number.isNaN(date.getTime())) return "-";
-
-      return new Intl.DateTimeFormat(localeOf(lang), {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(date);
-    },
+    (value: string | Date | null | undefined): string =>
+      dateLabel(value, lang, true),
     [lang],
   );
 

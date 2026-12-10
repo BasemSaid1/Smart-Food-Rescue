@@ -41,19 +41,24 @@ export const CharityMap = () => {
       {error ? <ErrorBox message={error} /> : null}
       {loading ? <Spinner /> : null}
 
+      {/* الخريطة محتاجة ارتفاع صريح، وإلا بتطلع فاضية */}
       {!loading && donations.length > 0 ? (
-        <DonationsMap
-          donations={donations}
-          center={user?.location}
-          {...(user?.location && {
-            self: {
-              lat: user.location.lat,
-              lng: user.location.lng,
-              label: t("Your charity"),
-            },
-          })}
-          onSelect={(donation) => navigate(`/charity/donations/${donation._id}`)}
-        />
+        <div className="overflow-hidden rounded-xl border border-ink-200 bg-white">
+          <DonationsMap
+            donations={donations}
+            center={user?.location}
+            {...(user?.location && {
+              self: {
+                lat: user.location.lat,
+                lng: user.location.lng,
+                label: t("Your charity"),
+              },
+            })}
+            onSelect={(donation) =>
+              navigate(`/charity/donations/${donation._id}`)
+            }
+          />
+        </div>
       ) : null}
     </div>
   );

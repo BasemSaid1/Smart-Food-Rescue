@@ -1,4 +1,5 @@
 import express, { Express, Request, Response } from "express";
+import { createServer } from "node:http";
 import helmet from "helmet";
 import cors from "cors";
 import { resolve } from "node:path";
@@ -13,6 +14,7 @@ import {
   adminController,
   aiController,
   authController,
+  chatController,
   donationController,
   impactController,
   needController,
@@ -27,6 +29,8 @@ import { reconcileDonationStates } from "./Utils/reconcile";
 import { removeOrphanUploads } from "./Utils/multer/image-signature";
 import { DonationModel } from "./DB/Models/donation.model";
 import { csrfProtection } from "./Middlewares/csrf.middleware";
+import { createSocketServer } from "./socket";
+import { startNotificationBridge } from "./Utils/notifications/bus";
 import { language } from "./Middlewares/language.middleware";
 import { localizeResponse } from "./Middlewares/localize.middleware";
 
@@ -91,6 +95,8 @@ export const bootstrap = async (): Promise<void> => {
   app.use("/api/v1/ai", aiController);
   app.use("/api/v1/impact", impactController);
   app.use("/api/v1/needs", needController);
+  // شات المتبرع والجمعية على الطلب نفسه
+  app.use("/api/v1/chats", chatController);
 
   // واجهة Swagger + ملف الـ OpenAPI (خارج /api/v1 ومش محتاجة تسجيل دخول)
   app.use(docsRouter);
@@ -130,7 +136,15 @@ export const bootstrap = async (): Promise<void> => {
   runMaintenance();
   setInterval(runMaintenance, 5 * 60 * 1000).unref();
 
-  app.listen(env.PORT, () => {
+  // socket.io بيركب على نفس السيرفر ونفس البورت (مسار /socket.io)
+  const server = createServer(app);
+  await createSocketServer(server);
+
+  // لو REDIS_URL موجود: الإشعارات بتتنقل بين الـ instances.
+  // من غيره الإشعارات محلية على نفس الـ instance.
+  await startNotificationBridge();
+
+  server.listen(env.PORT, () => {
     console.log(`Server is running on http://127.0.0.1:${env.PORT}`);
   });
 };

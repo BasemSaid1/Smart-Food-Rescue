@@ -69,6 +69,7 @@ export const openApiDocument = {
     { name: "AI" },
     { name: "Impact" },
     { name: "Admin" },
+    { name: "Chat" },
   ],
   components: {
     securitySchemes: {
@@ -936,6 +937,73 @@ export const openApiDocument = {
           },
         ],
         responses: { 200: jsonAnswer("Audit logs"), ...error },
+      },
+    },
+    "/chats/{requestId}": {
+      get: {
+        tags: ["Chat"],
+        summary: "Messages of one request, oldest first",
+        parameters: [
+          {
+            in: "path",
+            name: "requestId",
+            required: true,
+            schema: { type: "string" },
+          },
+          {
+            in: "query",
+            name: "before",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            in: "query",
+            name: "limit",
+            schema: { type: "integer", minimum: 1, maximum: 50 },
+          },
+        ],
+        responses: { 200: jsonAnswer("Messages and the unread count"), ...error },
+      },
+      post: {
+        tags: ["Chat"],
+        summary: "Send a message on the request (donor or charity only)",
+        parameters: [
+          {
+            in: "path",
+            name: "requestId",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: jsonBody({
+          type: "object",
+          required: ["body"],
+          properties: {
+            body: { type: "string", minLength: 1, maxLength: 1000 },
+          },
+        }),
+        responses: { 201: jsonAnswer("Message sent"), ...error },
+      },
+    },
+    "/chats/{requestId}/read": {
+      patch: {
+        tags: ["Chat"],
+        summary: "Mark the other side's messages on this request as read",
+        parameters: [
+          {
+            in: "path",
+            name: "requestId",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: { 200: jsonAnswer("Marked as read"), ...error },
+      },
+    },
+    "/chats/unread": {
+      get: {
+        tags: ["Chat"],
+        summary: "Unread message count for every request of the user",
+        responses: { 200: jsonAnswer("Unread count per request"), ...error },
       },
     },
     "/needs": {

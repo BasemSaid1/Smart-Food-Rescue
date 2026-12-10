@@ -21,10 +21,15 @@ const sleep = (ms: number): Promise<void> =>
 const callOnce = async (prompt: string): Promise<IAttempt> => {
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL}:generateContent?key=${env.GEMINI_API_KEY}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          // المفتاح في هيدر مش في الـ query string: عناوين الطلبات بتتسجل
+          // في اللوجات والـ proxies، والـ query string بيظهر فيها
+          "x-goog-api-key": env.GEMINI_API_KEY as string,
+        },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {

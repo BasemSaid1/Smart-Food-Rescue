@@ -78,3 +78,25 @@ test("without a key nothing is called", async () => {
   assert.equal(result, null);
   assert.equal(calls, 0);
 });
+
+test("the api key travels in a header, never in the url", async () => {
+  let seenUrl = "";
+  let seenHeaders: Record<string, string> = {};
+
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    seenUrl = String(url);
+    seenHeaders = (init.headers ?? {}) as Record<string, string>;
+
+    return jsonResponse(200, {
+      candidates: [{ content: { parts: [{ text: "{}" }] } }],
+    });
+  }) as unknown as typeof fetch;
+
+  const result = await askGemini("prompt");
+
+  assert.equal(result, "{}");
+  // المفتاح مش في الـ query string
+  assert.equal(seenUrl.includes("key="), false);
+  assert.equal(seenUrl.includes("test-key"), false);
+  assert.equal(seenHeaders["x-goog-api-key"], "test-key");
+});

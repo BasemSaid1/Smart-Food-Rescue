@@ -91,6 +91,7 @@ them with safe placeholders.
 | `GEMINI_API_KEY`                                               | optional; without it the rules engine answers everything                                                            |
 | `GEMINI_MODEL`                                                 | Gemini model id, defaults to `gemini-3.8-flash`                                                                     |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM` | optional SMTP. Used for the email confirmation code and the password reset link. Leave them empty and both are printed in the backend terminal instead (development only) |
+| `REDIS_URL`                                                    | optional; set it to share notifications and chat rooms between several instances. Leave it empty and everything runs in one process |
 | `TEST_MONGO_URI`                                               | optional; the test database (`smart_food_rescue_test` by default)                                                   |
 
 `Config/dev.env.example` has every key with a safe placeholder: copy it to
@@ -283,6 +284,58 @@ event bus (`Utils/notifications/bus.ts`), which pushes it to any open tab for
 that user. The bell listens to the stream and keeps a slow unread-count poll as a
 safety net, so a dropped connection falls back to the old behaviour instead of
 losing notifications.
+
+## Chat between the donor and the charity
+
+Every request has its own short chat, so the two sides can confirm the pickup
+time and the arrival without exchanging phone numbers.
+
+- **REST**: `GET /api/v1/chats/:requestId` (oldest first, `before` + `limit` for
+  older pages), `POST /api/v1/chats/:requestId`, `PATCH
+  /api/v1/chats/:requestId/read`, and `GET /api/v1/chats/unread` for the badge.
+- **Socket.io** on the same server and port (`/socket.io`). The client sends the
+  session cookie, and the handshake is checked with the same JWT and session
+  record the API uses. Each connection joins `user:<id>`, and `chat:join` adds
+  `request:<id>` after the server checks that the user is one of the two sides of
+  that request.
+- **Events**: client sends `chat:join`, `chat:message`, `chat:read`,
+  `chat:typing`; server pushes `chat:message`, `chat:unread`, `chat:read`,
+  `chat:typing` and `chat:error`. A socket message gets an ack with `ok` and the
+  saved message.
+- **Storage**: `ChatMessage` in MongoDB (request, both sides, sender, body,
+  `readAt`). Unread is `senderId != me` and no `readAt`, counted per request and
+  returned with the request lists as `unreadMessages`.
+- **When it is open**: messaging works while the request is `Pending`,
+  `Accepted` or `PickedUp`. After `Delivered`, `Cancelled` or `Rejected` the
+  history stays readable but no new messages are accepted.
+
+### One instance or several
+
+Without Redis the socket rooms and the notification bus live in the process
+memory, which is enough for the local demo: one backend, one instance.
+
+With `REDIS_URL` set, the app uses Redis pub/sub for notifications and the
+`@socket.io/redis-adapter` for socket rooms, so a message sent to an instance
+reaches a user connected to another one. If `REDIS_URL` is set but the packages
+are missing or Redis is down, the app logs a warning and keeps working in memory
+instead of failing to start.
+
+## Security notes
+
+- **CORS** (`Utils/cors/cors.ts`) allows only the origins in `WHITELIST`, with
+  `credentials: true` so the session cookies travel, `X-CSRF-Token` and
+  `Accept-Language` in the preflight, and a 10 minute preflight cache. There is
+  no `*` origin, because browsers reject credentials with a wildcard.
+- **CSRF** (`Middlewares/csrf.middleware.ts`) is double submit: the `sfr_csrf`
+  cookie must match the `x-csrf-token` header. Only the paths that work before a
+  session exists skip it (`signup`, `login`, `forgot-password`,
+  `reset-password`, `verify-email`). `refresh-token`, `logout` and
+  `resend-verification` use cookies, so they are checked like every other write.
+  Bearer requests (scripts, curl) skip it because they do not use cookies.
+- **Gemini** sends the key in the `x-goog-api-key` header, not in the URL, so it
+  does not end up in request logs or proxy logs.
+- **Expiring donations** is the maintenance job's job (every 5 minutes), not
+  something the list endpoints write on every read.
 
 ## Impact numbers
 

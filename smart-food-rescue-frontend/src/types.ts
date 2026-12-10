@@ -185,6 +185,8 @@ export interface FoodRequest {
   cancelledAt?: string;
   // التتبع الجاهز للعرض
   tracking?: Tracking;
+  // رسايل الشات اللي لسه ماتقريتش على الطلب ده
+  unreadMessages?: number;
   rating?: {
     stars: number;
     comment?: string;
@@ -355,3 +357,14 @@ export const SAFE_WINDOW_HOURS: Record<StorageType, number> = {
   Chilled: 24,
   Frozen: 72,
 };
+
+// رسالة في شات الطلب بين المتبرع والجمعية
+export interface ChatMessage {
+  _id: string;
+  requestId: string;
+  senderId: string;
+  senderRole: Role;
+  body: string;
+  createdAt: string;
+  readAt?: string | null;
+}

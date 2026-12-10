@@ -140,7 +140,7 @@ export const PickupPanel = ({
         </button>
       ) : null}
 
-      {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-xs textdanger-600">{error}</p> : null}
     </div>
   );
 };

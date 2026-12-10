@@ -31,6 +31,7 @@ import { distanceInKm } from "../../Utils/geo/distance";
 import { notificationEvents } from "../../Utils/events/notification.events";
 import { Types } from "mongoose";
 import { buildTracking } from "../../Utils/tracking";
+import { unreadByRequest, unreadCount } from "../Chat/chat.service";
 import {
   AuditActionEnum,
   AuditEntityEnum,
@@ -230,10 +231,19 @@ class RequestService {
       RequestModel.countDocuments(filter),
     ]);
 
+    // رسايل الشات اللي لسه ماتقريتش، عشان الشارة تبان في القايمة
+    const unread = await unreadByRequest(
+      req.user!._id,
+      (requests as unknown as Array<{ _id: Types.ObjectId }>).map(
+        (request) => request._id,
+      ),
+    );
+
     // الجمعية بتشوف كل طلب بعيد عنها قد إيه عن مكان الاستلام
     const rows = (requests as unknown as Array<Record<string, unknown>>).map(
       (request) => ({
         ...request,
+        unreadMessages: unread.get(String(request._id)) ?? 0,
         distanceKm: distanceBetween(
           req.user!.location,
           (request.donationId as { location?: unknown } | null)?.location,
@@ -280,10 +290,18 @@ class RequestService {
       RequestModel.countDocuments(filter),
     ]);
 
+    const unread = await unreadByRequest(
+      req.user!._id,
+      (requests as unknown as Array<{ _id: Types.ObjectId }>).map(
+        (request) => request._id,
+      ),
+    );
+
     // المتبرع بيشوف الجمعية اللي طلبت بعيدة قد إيه عن مكان الاستلام
     const rows = (requests as unknown as Array<Record<string, unknown>>).map(
       (request) => ({
         ...request,
+        unreadMessages: unread.get(String(request._id)) ?? 0,
         distanceKm: distanceBetween(
           (request.donationId as { location?: unknown } | null)?.location,
           (request.charityId as { location?: unknown } | null)?.location,
@@ -351,6 +369,8 @@ class RequestService {
             typeof buildTracking
           >[0]["request"],
         }),
+        // رسايل الشات اللي لسه ماتقريتش على الطلب ده
+        unreadMessages: await unreadCount(req.user!._id, found._id),
       },
     });
   };

@@ -3,10 +3,7 @@ import {
   notificationModel,
   NotificationTypeEnum,
 } from "../../DB/Models/notification.model";
-import {
-  NOTIFICATION_CHANNEL,
-  notificationBus,
-} from "./bus";
+import { publishNotification } from "./bus";
 
 export const sendNotification = async (data: {
   userId: Types.ObjectId;
@@ -29,9 +26,10 @@ export const sendNotification = async (data: {
     });
 
     // بعد ما اتحفظ: نبلّغ أي تاب مفتوح للعضو ده فورًا (SSE)
-    notificationBus.emit(NOTIFICATION_CHANNEL, {
+    // محليًا، أو على Redis لو موجود عشان يوصل لتاب مفتوح على instance تانية
+    await publishNotification({
       userId: data.userId.toString(),
-      notification: notification.toObject(),
+      notification: notification.toObject() as unknown as Record<string, unknown>,
     });
   } catch (error) {
     // لو الاتصال اتقفل (نهاية الاختبارات مثلًا) مش بنلوّث اللوج

@@ -48,7 +48,7 @@ export const ForgotPassword = () => {
           {error ? <ErrorBox message={error} /> : null}
 
           {sent ? (
-            <div className="space-y-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+            <div className="space-y-3 rounded-lg border borderbrand-200 bgbrand-50 px-4 py-3 text-sm textbrand-800">
               <p>
                 {t(
                   "If this email has an account, a reset link is on its way. The link is valid for 30 minutes and works once.",

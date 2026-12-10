@@ -42,6 +42,9 @@ export const env = {
   // ai
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
   GEMINI_MODEL: process.env.GEMINI_MODEL || "gemini-3.8-flash",
+  // redis (اختياري): لو موجود بنستخدم pub/sub للتوسع على أكتر من instance.
+  // من غيره المشروع بيشتغل عادي على instance واحدة بـ EventEmitter.
+  REDIS_URL: (process.env.REDIS_URL ?? "").trim() || undefined,
 };
 
 export type Env = typeof env;

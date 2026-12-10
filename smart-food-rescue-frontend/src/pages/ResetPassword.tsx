@@ -59,7 +59,7 @@ export const ResetPassword = () => {
           {error ? <ErrorBox message={error} /> : null}
 
           {done ? (
-            <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+            <div className="rounded-lg border borderbrand-200 bgbrand-50 px-4 py-3 text-sm textbrand-800">
               {t(
                 "Your password was changed and all other sessions were signed out.",
               )}{" "}

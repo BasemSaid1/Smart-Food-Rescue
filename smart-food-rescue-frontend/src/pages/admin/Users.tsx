@@ -6,9 +6,9 @@ import { formatDate, personName } from "../../lib/format";
 import { useI18n } from "../../lib/i18n";
 
 const verificationColors: Record<VerificationStatus, string> = {
-  Pending: "bg-amber-100 text-amber-700",
-  Approved: "bg-emerald-100 text-emerald-700",
-  Rejected: "bg-red-100 text-red-700",
+  Pending: "bgwarn-100 textwarn-700",
+  Approved: "bgbrand-100 textbrand-700",
+  Rejected: "bgdanger-50 textdanger-700",
 };
 
 export const AdminUsers = () => {
@@ -168,11 +168,11 @@ export const AdminUsers = () => {
                 </td>
                 <td className="px-4 py-3">
                   {user.blockedAt ? (
-                    <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
+                    <span className="rounded-full bgdanger-50 px-2 py-0.5 text-xs textdanger-700">
                       {t("Blocked")}
                     </span>
                   ) : (
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700">
+                    <span className="rounded-full bgbrand-100 px-2 py-0.5 text-xs textbrand-700">
                       {t("Active")}
                     </span>
                   )}
@@ -183,7 +183,7 @@ export const AdminUsers = () => {
                       <>
                         {user.verificationStatus !== "Approved" ? (
                           <button
-                            className="text-xs text-emerald-700 hover:underline"
+                            className="text-xs textbrand-700 hover:underline"
                             onClick={() =>
                               void updateVerification(user, "Approved")
                             }
@@ -193,7 +193,7 @@ export const AdminUsers = () => {
                         ) : null}
                         {user.verificationStatus !== "Rejected" ? (
                           <button
-                            className="text-xs text-red-700 hover:underline"
+                            className="text-xs textdanger-700 hover:underline"
                             onClick={() =>
                               void updateVerification(user, "Rejected")
                             }

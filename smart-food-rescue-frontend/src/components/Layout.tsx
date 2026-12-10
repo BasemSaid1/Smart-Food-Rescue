@@ -5,6 +5,7 @@ import { NotificationBell } from "./NotificationBell";
 import { LanguageToggle } from "./LanguageToggle";
 import { useI18n } from "../lib/i18n";
 import { EmailVerifyBanner } from "./EmailVerifyBanner";
+import { Leaf } from "./Leaf";
 import type { Role } from "../types";
 
 // مفاتيح الترجمة بتاعة القائمة، والنص الإنجليزي نفسه هو المفتاح
@@ -37,10 +38,10 @@ const links: Record<Role, Array<{ to: string; label: string }>> = {
 };
 
 const linkClass = (isActive: boolean): string =>
-  `rounded-lg px-3 py-2 text-sm ${
+  `rounded-lg px-3 py-2 text-sm transition ${
     isActive
       ? "bg-brand-50 font-medium text-brand-700"
-      : "text-slate-600 hover:bg-slate-100"
+      : "text-ink-600 hover:bg-ink-100 hover:text-ink-900"
   }`;
 
 const isRoot = (to: string): boolean =>
@@ -101,7 +102,7 @@ export const Layout = () => {
   return (
     <div className="min-h-screen lg:flex">
       {/* شريط الموبايل */}
-      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 lg:hidden">
+      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-ink-200 bg-white/95 px-3 py-2 backdrop-blur lg:hidden">
         <button
           type="button"
           aria-label={t("Open menu")}
@@ -122,7 +123,7 @@ export const Layout = () => {
           </svg>
         </button>
 
-        <img src="/leaf.svg" alt="" className="h-6 w-6" />
+        <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-50 text-brand-700"><Leaf className="h-4 w-4" /></span>
         <p className="truncate text-sm font-semibold">Smart Food Rescue</p>
 
         <div className="ms-auto">
@@ -139,9 +140,9 @@ export const Layout = () => {
             aria-hidden
           />
 
-          <div className="absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
+          <div className="absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col border-e border-ink-200 bg-white shadow-xl">
             <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-              <img src="/leaf.svg" alt="" className="h-7 w-7" />
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-white"><Leaf className="h-5 w-5" /></span>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">
                   Smart Food Rescue
@@ -191,14 +192,16 @@ export const Layout = () => {
       ) : null}
 
       {/* سايدبار الديسكتوب */}
-      <aside className="hidden border-e border-slate-200 bg-white lg:flex lg:w-64 lg:flex-col">
-        <div className="flex items-center gap-2 px-5 py-4">
-          <img src="/leaf.svg" alt="" className="h-7 w-7" />
-          <div>
-            <p className="text-sm font-semibold leading-tight">
+      <aside className="hidden shrink-0 border-e border-ink-200 bg-white lg:flex lg:w-[248px] lg:flex-col">
+        <div className="flex items-center gap-2.5 px-5 py-5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-white">
+            <Leaf className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold leading-tight tracking-tight">
               Smart Food Rescue
             </p>
-            <p className="text-xs text-slate-500">
+            <p className="truncate text-xs text-ink-500">
               {t(`${user.role} account`)}
             </p>
           </div>
@@ -208,10 +211,15 @@ export const Layout = () => {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="hidden items-center justify-between border-b border-slate-200 bg-white px-5 py-3 lg:flex">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{displayName}</p>
-            <p className="truncate text-xs text-slate-500">{user.email}</p>
+        <header className="sticky top-0 z-20 hidden items-center justify-between border-b border-ink-200 bg-white/90 px-6 py-3 backdrop-blur lg:flex">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-ink-200 bg-ink-100 text-xs font-semibold uppercase text-ink-600">
+              {displayName.slice(0, 2)}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{displayName}</p>
+              <p className="truncate text-xs text-ink-500">{user.email}</p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <LanguageToggle />
@@ -222,9 +230,9 @@ export const Layout = () => {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-5">
+        <main className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-7">
           {user.role === "Charity" && user.verificationStatus !== "Approved" ? (
-            <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <div className="mb-5 rounded-xl border border-warn-100 bg-warn-50 px-4 py-3 text-sm text-warn-700">
               <p className="font-medium">
                 {user.verificationStatus === "Rejected"
                   ? t("Your charity account was rejected by the admin.")

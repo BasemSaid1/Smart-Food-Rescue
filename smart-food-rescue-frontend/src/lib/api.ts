@@ -47,10 +47,16 @@ let refreshInFlight: Promise<boolean> | null = null;
 
 const refreshSession = async (): Promise<boolean> => {
   if (!refreshInFlight) {
+    // الباك إند بيفحص CSRF على refresh-token كمان لأنه بيستخدم كوكي الجلسة
+    const csrf = readCookie(CSRF_COOKIE);
+
     refreshInFlight = fetch(`${BASE}/auth/refresh-token`, {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(csrf ? { "x-csrf-token": csrf } : {}),
+      },
       body: "{}",
     })
       .then((response) => response.ok)
