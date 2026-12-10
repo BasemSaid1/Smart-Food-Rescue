@@ -93,7 +93,7 @@ export const NeedProfile = () => {
 
       {error ? <ErrorBox message={error} /> : null}
       {saved ? (
-        <div className="rounded-lg border borderbrand-200 bgbrand-50 px-4 py-3 text-sm textbrand-800">
+        <div className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
           {saved}
         </div>
       ) : null}

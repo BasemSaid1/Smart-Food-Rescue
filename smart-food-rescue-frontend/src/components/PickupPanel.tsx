@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import DateTimeField from "./DateTimeField";
 import type { FoodRequest } from "../types";
 
 // موعد الاستلام: الجمعية بتقترح، والمتبرع بيأكد.
@@ -88,9 +89,7 @@ export const PickupPanel = ({
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <div>
             <label className="label text-xs">{t("Pickup scheduled")}</label>
-            <input
-              type="datetime-local"
-              className="input"
+            <DateTimeField
               value={scheduledAt}
               onChange={(event) => setScheduledAt(event.target.value)}
             />
@@ -140,7 +139,7 @@ export const PickupPanel = ({
         </button>
       ) : null}
 
-      {error ? <p className="mt-2 text-xs textdanger-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-xs text-danger-600">{error}</p> : null}
     </div>
   );
 };

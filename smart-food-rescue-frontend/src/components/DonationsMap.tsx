@@ -38,7 +38,7 @@ export const DonationsMap = ({
     : [first?.location.lat ?? 30.0444, first?.location.lng ?? 31.2357];
 
   return (
-    <div className="h-[58vh] min-h-[340px] overflow-hidden rounded-lg border border-ink-200">
+    <div className="h-[calc(100dvh-13rem)] min-h-[340px] overflow-hidden rounded-lg border border-ink-200 lg:h-[58vh]">
       <MapContainer
         center={mapCenter}
         zoom={11}

@@ -63,7 +63,7 @@ export const Login = () => {
         </div>
       </div>
 
-      <div className="flex min-h-screen items-center justify-center px-5 py-10 lg:min-h-0">
+      <div className="flex min-h-screen items-start justify-center px-5 pb-10 pt-16 lg:min-h-0 lg:items-center lg:py-10">
         <div className="w-full max-w-sm">
           <div className="mb-7 flex items-center gap-3 lg:hidden">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-white">

@@ -273,9 +273,23 @@ export interface DeliveryStageRow {
   count: number;
 }
 
+export type CancelReasonCode =
+  | "DONOR_COULD_NOT_KEEP"
+  | "FOOD_NO_LONGER_SAFE"
+  | "PICKUP_TIME_MISMATCH"
+  | "CHARITY_COULD_NOT_COLLECT"
+  | "NO_LONGER_NEEDED"
+  | "DUPLICATE_REQUEST"
+  | "CHARITY_SELECTED"
+  | "OTHER";
+
 export interface CancellationReasonRow {
-  reason: string;
+  code: CancelReasonCode;
   count: number;
+  // النص الحر اللي المستخدم كتبه (بيفضل موجود للتوافق مع أي واجهة قديمة)
+  reason: string;
+  // كلام المستخدم زي ما هو، للكود OTHER بس
+  sample?: string;
 }
 
 export interface CharityNeed {

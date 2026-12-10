@@ -179,13 +179,13 @@ export const NotificationBell = () => {
           <span className="hidden sm:inline">{t("Notifications")}</span>
           {live ? (
             <span
-              className="h-1.5 w-1.5 rounded-full bgbrand-500"
+              className="h-1.5 w-1.5 rounded-full bg-brand-500"
               title={t("Live: new notifications arrive instantly")}
             />
           ) : null}
         </span>
         {unread > 0 ? (
-          <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bgdanger-600 px-1 text-xs font-semibold text-white">
+          <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-600 px-1 text-xs font-semibold text-white">
             {unread}
           </span>
         ) : null}
@@ -204,7 +204,7 @@ export const NotificationBell = () => {
             </button>
           </div>
 
-          {error ? <p className="text-xs textdanger-600">{error}</p> : null}
+          {error ? <p className="text-xs text-danger-600">{error}</p> : null}
 
           {items.length === 0 ? (
             <p className="py-4 text-center text-sm text-slate-500">

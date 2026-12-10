@@ -345,6 +345,29 @@ month, by food category and by charity, plus the average rating from delivered
 requests. The frontend **Impact** page renders it directly, so nothing on that
 screen is typed by hand.
 
+## Cancellation reasons in the admin stats
+
+`GET /api/v1/admin/stats` returns `cancellationReasons` as stable codes, not as
+whatever the user typed:
+
+```json
+[{ "code": "DONOR_COULD_NOT_KEEP", "count": 7, "reason": "Donor could not keep it" },
+ { "code": "OTHER", "count": 2, "reason": "asdf", "sample": "asdf" }]
+```
+
+- The cancellation reason itself is free text (3-300 characters), so
+  `Utils/cancel-reasons.ts` groups it into eight codes: `DONOR_COULD_NOT_KEEP`,
+  `FOOD_NO_LONGER_SAFE`, `PICKUP_TIME_MISMATCH`, `CHARITY_COULD_NOT_COLLECT`,
+  `NO_LONGER_NEEDED`, `DUPLICATE_REQUEST`, `CHARITY_SELECTED`, `OTHER`.
+- English and Arabic text is matched (Arabic is normalised first: tashkeel
+  removed, alef/ya/ta-marbuta unified), so `الأكل اتلِف` and `الأكل اتلف` land on
+  the same code.
+- `reason` is the most common raw text inside that code, kept so an old client
+  still renders something. `sample` is only on `OTHER` and shows what the user
+  actually wrote (cut at 120 characters), so nothing is lost.
+- The frontend translates the code; the backend never sends a sentence the UI
+  has to display as-is.
+
 ## API docs
 
 With the backend running:

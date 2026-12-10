@@ -12,7 +12,7 @@ export const Spinner = ({ label = "Loading..." }: { label?: string }) => {
 };
 
 export const ErrorBox = ({ message }: { message: string }) => (
-  <div className="rounded-lg border borderdanger-100 bgdanger-50 px-4 py-3 text-sm textdanger-700">
+  <div className="rounded-lg border border-danger-100 bg-danger-50 px-4 py-3 text-sm text-danger-700">
     {message}
   </div>
 );

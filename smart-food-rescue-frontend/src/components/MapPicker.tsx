@@ -236,7 +236,7 @@ export const MapPicker = ({
         Lat {safeLat.toFixed(5)}, Lng {safeLng.toFixed(5)}
       </p>
 
-      {note ? <p className="text-xs textwarn-700">{note}</p> : null}
+      {note ? <p className="text-xs text-warn-700">{note}</p> : null}
     </div>
   );
 };

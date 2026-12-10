@@ -6,9 +6,9 @@ import { formatDate, personName } from "../../lib/format";
 import { useI18n } from "../../lib/i18n";
 
 const verificationColors: Record<VerificationStatus, string> = {
-  Pending: "bgwarn-100 textwarn-700",
-  Approved: "bgbrand-100 textbrand-700",
-  Rejected: "bgdanger-50 textdanger-700",
+  Pending: "bg-warn-100 text-warn-700",
+  Approved: "bg-brand-100 text-brand-700",
+  Rejected: "bg-danger-50 text-danger-700",
 };
 
 export const AdminUsers = () => {
@@ -77,8 +77,9 @@ export const AdminUsers = () => {
       <div>
         <h1 className="text-xl font-semibold">{t("Users")}</h1>
         <p className="text-sm text-slate-500">
-          Donors, charities and admins on the platform. Charities need approval
-          before they can request food.
+          {t(
+            "Donors, charities and admins on the platform. Charities need approval before they can request food.",
+          )}
         </p>
       </div>
 
@@ -168,11 +169,11 @@ export const AdminUsers = () => {
                 </td>
                 <td className="px-4 py-3">
                   {user.blockedAt ? (
-                    <span className="rounded-full bgdanger-50 px-2 py-0.5 text-xs textdanger-700">
+                    <span className="rounded-full bg-danger-50 px-2 py-0.5 text-xs text-danger-700">
                       {t("Blocked")}
                     </span>
                   ) : (
-                    <span className="rounded-full bgbrand-100 px-2 py-0.5 text-xs textbrand-700">
+                    <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-700">
                       {t("Active")}
                     </span>
                   )}
@@ -183,7 +184,7 @@ export const AdminUsers = () => {
                       <>
                         {user.verificationStatus !== "Approved" ? (
                           <button
-                            className="text-xs textbrand-700 hover:underline"
+                            className="text-xs text-brand-700 hover:underline"
                             onClick={() =>
                               void updateVerification(user, "Approved")
                             }
@@ -193,7 +194,7 @@ export const AdminUsers = () => {
                         ) : null}
                         {user.verificationStatus !== "Rejected" ? (
                           <button
-                            className="text-xs textdanger-700 hover:underline"
+                            className="text-xs text-danger-700 hover:underline"
                             onClick={() =>
                               void updateVerification(user, "Rejected")
                             }

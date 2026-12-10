@@ -55,7 +55,7 @@ const RatingForm = ({
         {t("Your rating is what builds the trust score on the Impact page.")}
       </p>
 
-      {error ? <p className="mt-2 text-xs textdanger-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-xs text-danger-600">{error}</p> : null}
 
       <div className="mt-2 flex items-center gap-1">
         {[1, 2, 3, 4, 5].map((value) => (
@@ -65,7 +65,7 @@ const RatingForm = ({
             aria-label={t("{count} stars", { count: value })}
             onClick={() => setStars(value)}
             className={`text-2xl leading-none ${
-              value <= stars ? "textwarn-600" : "text-slate-300"
+              value <= stars ? "text-warn-600" : "text-slate-300"
             }`}
           >
             ★
@@ -198,7 +198,7 @@ export const IncomingRequests = () => {
                         {away} {t("from the pickup point")}
                       </span>
                     ) : (
-                      <span className="rounded-full bgwarn-50 px-2 py-0.5 font-medium textwarn-700">
+                      <span className="rounded-full bg-warn-50 px-2 py-0.5 font-medium text-warn-700">
                         {t(
                           "Distance unknown, the charity has no location saved",
                         )}
@@ -311,7 +311,7 @@ export const IncomingRequests = () => {
               ) : null}
 
               {request.rating ? (
-                <p className="mt-3 rounded-lg bgbrand-50 px-3 py-2 text-xs textbrand-800">
+                <p className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
                   {t("You rated this charity")} {"★".repeat(request.rating.stars)}{" "}
                   ({request.rating.stars}/5)
                   {request.rating.comment ? ` - "${request.rating.comment}"` : ""}

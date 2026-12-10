@@ -9,6 +9,8 @@ import type { FoodCategory, StorageType } from "../../types";
 import { MapPicker } from "../../components/MapPicker";
 import { ErrorBox } from "../../components/Spinner";
 import { useI18n } from "../../lib/i18n";
+import DateTimeField from "../../components/DateTimeField";
+import FileField from "../../components/FileField";
 
 const MAX_IMAGES = 3;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
@@ -376,13 +378,12 @@ export const NewDonation = () => {
             <div>
               <label className="label">{t("Donation images (optional)")}</label>
 
-              <input
-                type="file"
+              <FileField
+                label={t("Choose files")}
                 accept="image/png,image/jpeg,image/jpg,image/webp"
                 multiple
                 onChange={handleImagesChange}
                 disabled={images.length >= MAX_IMAGES}
-                className="input"
               />
 
               <p className="mt-1 text-xs text-slate-500">
@@ -411,7 +412,7 @@ export const NewDonation = () => {
 
                     <button
                       type="button"
-                      className="btn-ghost shrink-0 textdanger-600"
+                      className="btn-ghost shrink-0 text-danger-600"
                       onClick={() => removeImage(index)}
                     >
                       {t("Remove")}
@@ -438,9 +439,7 @@ export const NewDonation = () => {
             <div>
               <label className="label">{t("Prepared at")}</label>
 
-              <input
-                type="datetime-local"
-                className="input"
+              <DateTimeField
                 value={form.preparedAt}
                 onChange={(event) => update("preparedAt", event.target.value)}
                 required
@@ -468,9 +467,7 @@ export const NewDonation = () => {
             <div>
               <label className="label">{t("Available from")}</label>
 
-              <input
-                type="datetime-local"
-                className="input"
+              <DateTimeField
                 value={form.availableFrom}
                 onChange={(event) =>
                   update("availableFrom", event.target.value)
@@ -482,9 +479,7 @@ export const NewDonation = () => {
             <div>
               <label className="label">{t("Expires at")}</label>
 
-              <input
-                type="datetime-local"
-                className="input"
+              <DateTimeField
                 value={form.expiresAt}
                 onChange={(event) => update("expiresAt", event.target.value)}
                 required
@@ -495,8 +490,8 @@ export const NewDonation = () => {
           <div
             className={`rounded-lg px-3 py-2 text-xs ${
               withinEstimate
-                ? "bgbrand-50 textbrand-700"
-                : "bgwarn-50 textwarn-700"
+                ? "bg-brand-50 text-brand-700"
+                : "bg-warn-50 text-warn-700"
             }`}
           >
             <p>

@@ -243,7 +243,7 @@ export const DonorDonationDetail = () => {
         ) : null}
 
         {rejected.length > 0 ? (
-          <div className="rounded-lg bgwarn-50 px-3 py-2 text-xs textwarn-700">
+          <div className="rounded-lg bg-warn-50 px-3 py-2 text-xs text-warn-700">
             <p className="font-medium">
               {t("Removed by the eligibility filter")}
             </p>

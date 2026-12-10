@@ -518,12 +518,26 @@ export const ar: Record<string, string> = {
   "Tap the map or drag the pin to the exact spot. The pin is what gets saved.":
     "اضغط على الخريطة أو اسحب الدبوس للمكان بالظبط. اللي الدبوس عليه هو اللي هيتحفظ.",
 
+  "Donors, charities and admins on the platform. Charities need approval before they can request food.":
+    "المتبرعين والجمعيات والأدمن على المنصة. الجمعيات محتاجة موافقة الأدمن قبل ما تطلب أكل.",
+  "New accounts confirm their email during signup. This account was created before that step existed, and you can finish it here.":
+    "الحسابات الجديدة بتأكد إيميلها وقت التسجيل. الحساب ده اتعمل قبل الخطوة دي، وتقدر تخلصها من هنا.",
   // ===== شاشة الأثر =====
   "Active donors": "متبرعين نشطين",
   "Last updated": "آخر تحديث",
   "{count} pickups": "{count} استلام",
   "A meal is counted as 2.5 meals per kg of food, which is an estimate used for this project, not an official nutrition figure.":
     "الوجبة محسوبة 2.5 وجبة لكل كجم أكل، وده تقدير مستخدم في المشروع مش رقم تغذية رسمي.",
+  "Donor could not keep the food": "المتبرع مابقاش قادر يحتفظ بالأكل",
+  "Food was no longer safe": "الأكل مابقاش صالح للتوزيع",
+  "Pickup time did not work": "ميعاد الاستلام مش مناسب",
+  "Charity could not collect it": "الجمعية مقدرتش تستلم",
+  "No longer needed": "مابقاش فيه احتياج",
+  "Duplicate request": "طلب مكرر",
+  "Another charity was selected": "اتختارت جمعية تانية",
+  "Other reasons": "أسباب تانية",
+  "Choose files": "اختار ملفات",
+  "Pick a date and time": "اختار التاريخ والوقت",
   // ===== شات الطلب =====
   Messages: "الرسائل",
   "Open messages": "افتح الرسايل",

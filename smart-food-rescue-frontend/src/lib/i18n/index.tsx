@@ -44,6 +44,28 @@ interface II18nValue {
   formatDate: (value: string | Date | null | undefined) => string;
 }
 
+// أكواد جاية من الباك إند (زي nextStep) محتاجة صياغة إنجليزي مفهومة
+const en: Record<string, string> = {
+  schedulePickup: "Schedule pickup",
+  confirmPickup: "Confirm pickup",
+  confirmPickupTime: "Confirm pickup time",
+  rate: "Rate the charity",
+  done: "Done",
+};
+
+// قيم جاية من الباك إند بصيغة PickupScheduled: بنفكها لكلمتين مقروءتين في الإنجليزي
+const humanize = (text: string): string => {
+  if (!/[a-z][A-Z]/.test(text) || /\s/.test(text)) return text;
+  return text
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
+    .split(" ")
+    .map((word, index) =>
+      index === 0 ? word : word.length > 1 ? word.toLowerCase() : word,
+    )
+    .join(" ");
+};
+
 const I18nContext = createContext<II18nValue | null>(null);
 
 export const I18nProvider = ({ children }: { children: ReactNode }) => {
@@ -73,7 +95,8 @@ export const I18nProvider = ({ children }: { children: ReactNode }) => {
 
   const t = useCallback(
     (text: string, vars?: Record<string, string | number>): string => {
-      const template = lang === "ar" ? (ar[text] ?? text) : text;
+      const template =
+        lang === "ar" ? (ar[text] ?? text) : (en[text] ?? humanize(text));
       if (!vars) return template;
 
       return Object.entries(vars).reduce(

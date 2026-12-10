@@ -32,12 +32,12 @@ export const TrackingTimeline = ({ tracking }: { tracking: Tracking }) => {
           {t("Next step")}: {t(tracking.nextStep)}
         </span>
         {tracking.scheduledAt ? (
-          <span className="rounded-full bgbrand-50 px-2 py-1 textbrand-700">
+          <span className="rounded-full bg-brand-50 px-2 py-1 text-brand-700">
             {t("Pickup scheduled")}: {formatDate(tracking.scheduledAt)}
           </span>
         ) : null}
         {tracking.overdue ? (
-          <span className="rounded-full bgdanger-50 px-2 py-1 font-medium textdanger-700">
+          <span className="rounded-full bg-danger-50 px-2 py-1 font-medium text-danger-700">
             {t("Pickup time is overdue")}
           </span>
         ) : null}

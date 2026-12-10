@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, assetUrl, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import FileField from "./FileField";
 import type { FoodRequest } from "../types";
 
 // إثبات الاستلام: صور من مكان التسليم
@@ -70,11 +71,11 @@ export const ProofUpload = ({
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <div>
             <label className="label text-xs">{t("Add photos")}</label>
-            <input
-              type="file"
+            <FileField
+              label={t("Choose files")}
               accept="image/png,image/jpeg,image/webp"
               multiple
-              className="input"
+              names={Array.from(files ?? []).map((file) => file.name)}
               onChange={(event) => setFiles(event.target.files)}
             />
           </div>
@@ -98,7 +99,7 @@ export const ProofUpload = ({
         </div>
       ) : null}
 
-      {error ? <p className="mt-2 text-xs textdanger-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-xs text-danger-600">{error}</p> : null}
     </div>
   );
 };

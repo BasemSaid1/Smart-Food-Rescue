@@ -127,6 +127,45 @@
     @apply mb-1 block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-400;
   }
 
+  /* حقل التاريخ والوقت: نص منسق بإيدينا فوق نص المتصفح */
+  .dt-field {
+    position: relative;
+  }
+
+  .dt-display {
+    display: none;
+  }
+
+  @supports selector(input::-webkit-datetime-edit) {
+    .dt-native::-webkit-datetime-edit {
+      opacity: 0;
+    }
+
+    /* أيقونة المتصفح بتقع في نص الحقل في RTL، فبنشيلها وبنحط أيقونتنا */
+    .dt-native::-webkit-calendar-picker-indicator {
+      display: none;
+    }
+
+    .dt-icon {
+      @apply pointer-events-none absolute top-1/2 block h-4 w-4 -translate-y-1/2 text-ink-400;
+      inset-inline-end: 0.75rem;
+    }
+
+    .dt-native:focus::-webkit-datetime-edit {
+      opacity: 1;
+    }
+
+    .dt-display {
+      @apply pointer-events-none absolute top-1/2 block -translate-y-1/2 truncate text-sm text-ink-900;
+      inset-inline-start: 0.75rem;
+      inset-inline-end: 2.25rem;
+    }
+
+    .dt-field:focus-within .dt-display {
+      display: none;
+    }
+  }
+
   .leaflet-container {
     @apply z-0 h-full w-full rounded-lg;
   }

@@ -195,7 +195,7 @@ export const RequestChat = ({
             })}
           </p>
 
-          {error ? <p className="mt-2 text-xs textdanger-600">{error}</p> : null}
+          {error ? <p className="mt-2 text-xs text-danger-600">{error}</p> : null}
 
           <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
             {loading ? (

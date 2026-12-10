@@ -23,6 +23,7 @@ import {
   AuditLogModel,
 } from "../../DB/Models/audit-log.model";
 import { writeAudit } from "../../Utils/audit/audit";
+import { summarizeCancelReasons } from "../../Utils/cancel-reasons";
 
 const percentage = (part: number, total: number): number =>
   total === 0 ? 0 : Math.round((part / total) * 100);
@@ -147,7 +148,8 @@ class AdminService {
         },
         { $group: { _id: "$cancellationReason", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
-        { $limit: 5 },
+        // 50 نص حر كحد أقصى: التجميع على الأكواد بيحصل بعدها في الكود
+        { $limit: 50 },
       ]),
       DonationModel.aggregate<{ _id: string; count: number }>([
         {
@@ -158,7 +160,7 @@ class AdminService {
         },
         { $group: { _id: "$cancellationReason", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
-        { $limit: 5 },
+        { $limit: 50 },
       ]),
     ]);
 
@@ -190,17 +192,13 @@ class AdminService {
       count: stageCounts.get(status) ?? 0,
     }));
 
-    // أكثر أسباب الإلغاء تكرارا، من الطلبات والتبرعات مع بعض
-    const reasonCounts = new Map<string, number>();
-    for (const row of [...requestCancelReasons, ...donationCancelReasons]) {
-      if (!row._id) continue;
-      reasonCounts.set(row._id, (reasonCounts.get(row._id) ?? 0) + row.count);
-    }
-
-    const cancellationReasons = [...reasonCounts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([reason, count]) => ({ reason, count }));
+    // أكثر أسباب الإلغاء تكرارا، من الطلبات والتبرعات مع بعض.
+    // السبب نص حر من المستخدم، فبيترتب على كود ثابت والفرونت بيترجمه:
+    // { code, count, reason (النص الأشهر), sample (للـ OTHER بس) }
+    const cancellationReasons = summarizeCancelReasons([
+      ...requestCancelReasons,
+      ...donationCancelReasons,
+    ]);
 
     const ratings = ratingAgg[0];
 

@@ -95,7 +95,7 @@ export const CharityDonationDetail = () => {
             ) : (
               <Link
                 to="/profile"
-                className="rounded-full bgwarn-50 px-2 py-0.5 text-xs font-medium textwarn-700"
+                className="rounded-full bg-warn-50 px-2 py-0.5 text-xs font-medium text-warn-700"
               >
                 {t("Add your location to see the distance")}
               </Link>
@@ -148,8 +148,8 @@ export const CharityDonationDetail = () => {
           <div
             className={`mt-3 rounded-lg px-3 py-2 text-xs ${
               eligibility.eligible
-                ? "bgbrand-50 textbrand-700"
-                : "bgwarn-50 textwarn-700"
+                ? "bg-brand-50 text-brand-700"
+                : "bg-warn-50 text-warn-700"
             }`}
           >
             {eligibility.eligible ? (
@@ -215,7 +215,7 @@ export const CharityDonationDetail = () => {
         {error ? <ErrorBox message={error} /> : null}
 
         {user && user.verificationStatus !== "Approved" ? (
-          <p className="rounded-lg bgwarn-50 px-3 py-2 text-xs textwarn-700">
+          <p className="rounded-lg bg-warn-50 px-3 py-2 text-xs text-warn-700">
             {t("Your charity account is {status}.", {
               status: t(user.verificationStatus ?? "Pending"),
             })}{" "}

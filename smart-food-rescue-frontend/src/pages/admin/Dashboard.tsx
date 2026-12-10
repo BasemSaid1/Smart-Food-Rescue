@@ -10,6 +10,7 @@ import {
 } from "recharts";
 import { api, errorMessage } from "../../lib/api";
 import type {
+  CancelReasonCode,
   CancellationReasonRow,
   DeliveryStageRow,
   MonthlyPoint,
@@ -18,6 +19,18 @@ import type {
 import { ErrorBox, Spinner } from "../../components/Spinner";
 import { useI18n } from "../../lib/i18n";
 import { monthNames } from "../../lib/dates";
+
+// أكواد أسباب الإلغاء الجاية من الباك إند، ومفتاح الترجمة بتاع كل كود
+const reasonLabel: Record<CancelReasonCode, string> = {
+  DONOR_COULD_NOT_KEEP: "Donor could not keep the food",
+  FOOD_NO_LONGER_SAFE: "Food was no longer safe",
+  PICKUP_TIME_MISMATCH: "Pickup time did not work",
+  CHARITY_COULD_NOT_COLLECT: "Charity could not collect it",
+  NO_LONGER_NEEDED: "No longer needed",
+  DUPLICATE_REQUEST: "Duplicate request",
+  CHARITY_SELECTED: "Another charity was selected",
+  OTHER: "Other reasons",
+};
 
 const StatCard = ({
   label,
@@ -215,11 +228,20 @@ export const AdminDashboard = () => {
           <ul className="space-y-2 text-sm">
             {reasons.map((row) => (
               <li
-                key={row.reason}
-                className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2"
+                key={row.code ?? row.reason}
+                className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2"
               >
-                <span className="truncate">{t(row.reason)}</span>
-                <strong>{formatNumber(row.count)}</strong>
+                <span className="min-w-0">
+                  <span className="block truncate">
+                    {t(reasonLabel[row.code] ?? "Other reasons")}
+                  </span>
+                  {row.code === "OTHER" && row.sample ? (
+                    <span className="mt-0.5 block truncate text-xs text-slate-500">
+                      &quot;{row.sample}&quot;
+                    </span>
+                  ) : null}
+                </span>
+                <strong className="shrink-0">{formatNumber(row.count)}</strong>
               </li>
             ))}
           </ul>
