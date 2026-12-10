@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { Layout } from "./components/Layout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
-import { Spinner } from "./components/Spinner";
+import { Spinner } from "./components/ui";
 import { Login } from "./pages/Login";
 import { Signup } from "./pages/Signup";
 import { ForgotPassword } from "./pages/ForgotPassword";
@@ -13,7 +13,6 @@ import { NewDonation } from "./pages/donor/NewDonation";
 import { DonorDonationDetail } from "./pages/donor/DonationDetail";
 import { IncomingRequests } from "./pages/donor/IncomingRequests";
 import { CharityBrowse } from "./pages/charity/Browse";
-import { CharityMap } from "./pages/charity/BrowseMap";
 import { CharityDonationDetail } from "./pages/charity/DonationDetail";
 import { MyRequests } from "./pages/charity/MyRequests";
 import { Recommendations } from "./pages/charity/Recommendations";
@@ -92,14 +91,8 @@ const App = () => (
           </ProtectedRoute>
         }
       />
-      <Route
-        path="/charity/map"
-        element={
-          <ProtectedRoute roles={["Charity"]}>
-            <CharityMap />
-          </ProtectedRoute>
-        }
-      />
+      {/* قسم الخريطة اتشال من الواجهة: اللينك القديم بيروح لصفحة التصفح */}
+      <Route path="/charity/map" element={<Navigate to="/charity" replace />} />
       <Route
         path="/charity/donations/:donationId"
         element={

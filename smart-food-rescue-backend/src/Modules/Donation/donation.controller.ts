@@ -6,7 +6,11 @@ import {
   authentication,
   authorization,
 } from "../../Middlewares/authentication.middleware";
-import { localFileUpload, uploadLimits } from "../../Utils/multer/local.multer";
+import {
+  localFileUpload,
+  uploadErrorHandler,
+  uploadLimits,
+} from "../../Utils/multer/local.multer";
 import {
   cleanupUploadsOnFailure,
   verifyUploadedImages,
@@ -23,8 +27,10 @@ router.post(
   localFileUpload({
     validation: uploadLimits.donationImages.mimetypes,
     maxSizeMB: uploadLimits.donationImages.maxSizeMB,
+    maxFiles: uploadLimits.donationImages.maxFiles,
     folder: "donations",
   }).array("images", uploadLimits.donationImages.maxFiles),
+  uploadErrorHandler,
   verifyUploadedImages,
   validation(validators.createDonationSchema),
   donationService.createDonation,

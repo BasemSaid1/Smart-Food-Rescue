@@ -1,10 +1,25 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../../lib/api";
 import type { Donation, FoodRequest, User } from "../../types";
-import { ErrorBox, Spinner } from "../../components/Spinner";
+import {
+  EmptyState,
+  ErrorBox,
+  PageHeader,
+  SectionCard,
+  SkeletonList,
+} from "../../components/ui";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatDateTime, personName } from "../../lib/format";
 import { useI18n } from "../../lib/i18n";
+
+const STATUSES = [
+  "Pending",
+  "Accepted",
+  "Rejected",
+  "PickedUp",
+  "Delivered",
+  "Cancelled",
+];
 
 export const AdminRequests = () => {
   const { t } = useI18n();
@@ -15,6 +30,7 @@ export const AdminRequests = () => {
 
   useEffect(() => {
     setLoading(true);
+    setError("");
     const params = new URLSearchParams({ limit: "50" });
     if (status) params.set("status", status);
 
@@ -25,69 +41,81 @@ export const AdminRequests = () => {
   }, [status]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{t("Requests")}</h1>
-          <p className="text-sm text-slate-500">
-            {t("The full request lifecycle across the platform.")}
-          </p>
-        </div>
-        <select
-          className="input w-48"
-          value={status}
-          onChange={(event) => setStatus(event.target.value)}
-        >
-          <option value="">{t("All statuses")}</option>
-          {[
-            "Pending",
-            "Accepted",
-            "Rejected",
-            "PickedUp",
-            "Delivered",
-            "Cancelled",
-          ].map((option) => (
-            <option key={option} value={option}>
-              {t(option)}
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title={t("Requests")}
+        description={t("The full request lifecycle across the platform.")}
+        actions={
+          <div>
+            <label className="label" htmlFor="admin-request-status">
+              {t("Status")}
+            </label>
+            <select
+              id="admin-request-status"
+              className="input w-48"
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+            >
+              <option value="">{t("All statuses")}</option>
+              {STATUSES.map((option) => (
+                <option key={option} value={option}>
+                  {t(option)}
+                </option>
+              ))}
+            </select>
+          </div>
+        }
+      />
 
       {error ? <ErrorBox message={error} /> : null}
-      {loading ? <Spinner /> : null}
+      {loading ? <SkeletonList rows={2} /> : null}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-start text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">{t("Donation")}</th>
-              <th className="px-4 py-3">{t("Charity")}</th>
-              <th className="px-4 py-3">{t("Status")}</th>
-              <th className="px-4 py-3">{t("Created")}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {requests.map((request) => {
-              const donation = request.donationId as Donation;
-              const charity = request.charityId as User;
+      {!loading && requests.length === 0 ? (
+        <EmptyState
+          title={t("No requests with this status")}
+          hint={t("Pick another status to see requests.")}
+        />
+      ) : null}
 
-              return (
-                <tr key={request._id}>
-                  <td className="px-4 py-3">{donation?.title ?? "-"}</td>
-                  <td className="px-4 py-3">{personName(charity)}</td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={request.status} />
-                  </td>
-                  <td className="px-4 py-3">
-                    {formatDateTime(request.createdAt)}
-                  </td>
+      {!loading && requests.length > 0 ? (
+        <SectionCard>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-start text-sm">
+              <thead className="text-xs uppercase tracking-wide text-ink-500">
+                <tr>
+                  <th className="px-3 py-2 text-start">{t("Donation")}</th>
+                  <th className="px-3 py-2 text-start">{t("Charity")}</th>
+                  <th className="px-3 py-2 text-start">{t("Status")}</th>
+                  <th className="px-3 py-2 text-start">{t("Created")}</th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {requests.map((request) => {
+                  const donation = request.donationId as Donation;
+                  const charity = request.charityId as User;
+
+                  return (
+                    <tr key={request._id}>
+                      <td className="px-3 py-3 font-medium text-ink-900">
+                        {donation?.title ?? "-"}
+                      </td>
+                      <td className="px-3 py-3 text-ink-600">
+                        {personName(charity)}
+                      </td>
+                      <td className="px-3 py-3">
+                        <StatusBadge status={request.status} />
+                      </td>
+                      <td className="px-3 py-3 text-ink-600">
+                        {formatDateTime(request.createdAt)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </SectionCard>
+      ) : null}
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isoInstant } from "../../Utils/dates/iso-date";
 
 const categorySchema = z.enum([
   "Cooked",
@@ -47,10 +48,10 @@ const donationBodySchema = z.strictObject({
     .number({ error: "Longitude must be a number" })
     .min(-180)
     .max(180),
-  preparedAt: z.coerce.date({ error: "Invalid preparedAt date" }),
+  preparedAt: isoInstant("Invalid preparedAt date"),
   storageType: storageTypeSchema,
-  availableFrom: z.coerce.date({ error: "Invalid availableFrom date" }),
-  expiresAt: z.coerce.date({ error: "Invalid expiresAt date" }),
+  availableFrom: isoInstant("Invalid availableFrom date"),
+  expiresAt: isoInstant("Invalid expiresAt date"),
 });
 
 export const createDonationSchema = {
@@ -98,10 +99,10 @@ export const updateDonationSchema = {
       pickupAddress: z.string().min(3).max(250).optional(),
       lat: z.coerce.number().min(-90).max(90).optional(),
       lng: z.coerce.number().min(-180).max(180).optional(),
-      preparedAt: z.coerce.date().optional(),
+      preparedAt: isoInstant().optional(),
       storageType: storageTypeSchema.optional(),
-      availableFrom: z.coerce.date().optional(),
-      expiresAt: z.coerce.date().optional(),
+      availableFrom: isoInstant().optional(),
+      expiresAt: isoInstant().optional(),
     })
     .refine((data) => Object.keys(data).length > 0, {
       message: "Nothing to update",

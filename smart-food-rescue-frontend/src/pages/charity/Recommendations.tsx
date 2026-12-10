@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, errorMessage } from "../../lib/api";
 import type { Donation, RankedItem, RejectedItem } from "../../types";
-import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
+import {
+  EmptyState,
+  ErrorBox,
+  PageHeader,
+  SectionCard,
+  Spinner,
+} from "../../components/ui";
 import { distanceLabel, timeLeft } from "../../lib/format";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -62,23 +68,20 @@ export const Recommendations = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{t("AI picks for you")}</h1>
-          <p className="text-sm text-slate-500">
-            {t(
-              "Every available donation that your charity is allowed to take, ordered by how good a fit it is for you.",
-            )}
-          </p>
-        </div>
-        <button className="btn-ghost" onClick={() => void load()}>
-          {t("Refresh")}
-        </button>
-      </div>
+      <PageHeader
+        title={t("AI picks for you")}
+        description={t(
+          "Every available donation that your charity is allowed to take, ordered by how good a fit it is for you.",
+        )}
+        actions={
+          <button className="btn-ghost" onClick={() => void load()}>
+            {t("Refresh")}
+          </button>
+        }
+      />
 
-      <div className="card space-y-2">
-        <p className="text-sm font-medium">{t("How this list is built")}</p>
-        <ol className="list-decimal space-y-1 ps-5 text-sm text-slate-600">
+      <SectionCard title={t("How this list is built")}>
+        <ol className="list-decimal space-y-1 ps-5 text-sm text-ink-600">
           <li>
             <span className="font-medium">{t("Filter first.")}</span>{" "}
             {t(
@@ -103,11 +106,11 @@ export const Recommendations = () => {
             )}
           </li>
         </ol>
-        <p className="text-xs text-slate-500">
+        <p className="mt-3 text-xs text-ink-500">
           {t("Current source for the reason line:")}{" "}
           {source === "gemini" ? "Gemini" : t("built-in rules")}.
         </p>
-      </div>
+      </SectionCard>
 
       {error ? <ErrorBox message={error} /> : null}
       {loading ? <Spinner label="Scoring donations..." /> : null}
@@ -152,18 +155,18 @@ export const Recommendations = () => {
                   <p className="font-medium">
                     {index + 1}. {item.name}
                   </p>
-                  <p className="text-sm text-slate-500">{item.reason}</p>
+                  <p className="text-sm text-ink-500">{item.reason}</p>
                   {item.reasons && item.reasons.length > 0 ? (
-                    <ul className="mt-1 list-inside list-disc text-[11px] text-slate-500">
+                    <ul className="mt-1 list-inside list-disc text-[11px] text-ink-500">
                       {item.reasons.map((reason) => (
                         <li key={reason}>{reason}</li>
                       ))}
                     </ul>
                   ) : null}
 
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-500">
                     {away ? (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">
+                      <span className="rounded-full bg-ink-100 px-2 py-0.5 font-medium text-ink-700">
                         {away}
                       </span>
                     ) : null}
@@ -184,39 +187,39 @@ export const Recommendations = () => {
                   </div>
 
                   {item.breakdown ? (
-                    <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-500 sm:grid-cols-3 lg:grid-cols-6">
+                    <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-ink-500 sm:grid-cols-3 lg:grid-cols-6">
                       <div>
-                        <dt className="text-slate-400">{t("Distance")}</dt>
+                        <dt className="text-ink-400">{t("Distance")}</dt>
                         <dd>
                           {item.breakdown.distance}/{WEIGHTS.distance}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-slate-400">{t("Need")}</dt>
+                        <dt className="text-ink-400">{t("Need")}</dt>
                         <dd>
                           {item.breakdown.need ?? 0}/{WEIGHTS.need}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-slate-400">{t("Capacity")}</dt>
+                        <dt className="text-ink-400">{t("Capacity")}</dt>
                         <dd>
                           {item.breakdown.capacity}/{WEIGHTS.capacity}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-slate-400">{t("Urgency")}</dt>
+                        <dt className="text-ink-400">{t("Urgency")}</dt>
                         <dd>
                           {item.breakdown.urgency}/{WEIGHTS.urgency}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-slate-400">{t("Category")}</dt>
+                        <dt className="text-ink-400">{t("Category")}</dt>
                         <dd>
                           {item.breakdown.category}/{WEIGHTS.category}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-slate-400">{t("Reliability")}</dt>
+                        <dt className="text-ink-400">{t("Reliability")}</dt>
                         <dd>
                           {item.breakdown.reliability ?? 0}/{WEIGHTS.reliability}
                         </dd>
@@ -247,12 +250,12 @@ export const Recommendations = () => {
           <p className="font-medium">
             {t("Skipped by the eligibility filter")}
           </p>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-ink-500">
             {t(
               "These are never ranked: expired, outside the storage estimate, not in your accepted categories, or the donor is not giving them out yet.",
             )}
           </p>
-          <ul className="mt-3 space-y-1 text-xs text-slate-500">
+          <ul className="mt-3 space-y-1 text-xs text-ink-500">
             {rejected.map((item) => (
               <li key={item.id}>
                 {item.name}: {item.reasons.join(", ")}

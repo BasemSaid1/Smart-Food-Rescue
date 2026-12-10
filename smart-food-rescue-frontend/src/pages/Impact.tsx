@@ -10,7 +10,12 @@ import {
 } from "recharts";
 import { api, errorMessage } from "../lib/api";
 import type { ImpactSummary } from "../types";
-import { EmptyState, ErrorBox, Spinner } from "../components/Spinner";
+import {
+  EmptyState,
+  ErrorBox,
+  PageHeader,
+  Spinner,
+} from "../components/ui";
 import { formatDateTime } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { monthNames } from "../lib/dates";
@@ -25,9 +30,9 @@ const StatCard = ({
   hint?: string;
 }) => (
   <div className="card">
-    <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+    <p className="text-xs uppercase tracking-wide text-ink-500">{label}</p>
     <p className="mt-1 text-2xl font-semibold">{value}</p>
-    {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
+    {hint ? <p className="text-xs text-ink-500">{hint}</p> : null}
   </div>
 );
 
@@ -77,19 +82,17 @@ export const Impact = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{t("Impact")}</h1>
-          <p className="text-sm text-slate-500">
-            {t(
-              "Every number here is calculated from donations that were actually delivered, not typed by hand.",
-            )}
-          </p>
-        </div>
-        <button type="button" className="btn-ghost" onClick={() => void load()}>
-          {t("Refresh")}
-        </button>
-      </div>
+      <PageHeader
+        title={t("Impact")}
+        description={t(
+          "Every number here is calculated from donations that were actually delivered, not typed by hand.",
+        )}
+        actions={
+          <button type="button" className="btn-ghost" onClick={() => void load()}>
+            {t("Refresh")}
+          </button>
+        }
+      />
 
       {error ? <ErrorBox message={error} /> : null}
       {loading ? <Spinner /> : null}
@@ -135,7 +138,7 @@ export const Impact = () => {
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="card">
-              <p className="text-xs uppercase tracking-wide text-slate-500">
+              <p className="text-xs uppercase tracking-wide text-ink-500">
                 {t("Deliveries confirmed")}
               </p>
               <p className="mt-1 text-lg font-semibold">
@@ -143,7 +146,7 @@ export const Impact = () => {
               </p>
             </div>
             <div className="card">
-              <p className="text-xs uppercase tracking-wide text-slate-500">
+              <p className="text-xs uppercase tracking-wide text-ink-500">
                 {t("Active donors")}
               </p>
               <p className="mt-1 text-lg font-semibold">
@@ -151,7 +154,7 @@ export const Impact = () => {
               </p>
             </div>
             <div className="card">
-              <p className="text-xs uppercase tracking-wide text-slate-500">
+              <p className="text-xs uppercase tracking-wide text-ink-500">
                 {t("Last updated")}
               </p>
               <p className="mt-1 text-lg font-semibold">
@@ -162,7 +165,7 @@ export const Impact = () => {
 
           <div className="card">
             <p className="font-medium">{t("Meals rescued per month")}</p>
-            <p className="mb-3 text-sm text-slate-500">
+            <p className="mb-3 text-sm text-ink-500">
               {t("Last six months, from the delivery date of each donation.")}
             </p>
 
@@ -198,7 +201,7 @@ export const Impact = () => {
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="card">
               <p className="font-medium">{t("What gets rescued")}</p>
-              <p className="mb-3 text-sm text-slate-500">
+              <p className="mb-3 text-sm text-ink-500">
                 {t("Delivered weight by food type.")}
               </p>
 
@@ -213,12 +216,12 @@ export const Impact = () => {
                     <li key={row.category}>
                       <div className="flex items-center justify-between text-sm">
                         <span className="font-medium">{t(row.category)}</span>
-                        <span className="text-slate-500">
+                        <span className="text-ink-500">
                           {number(row.kg)} {t("kg")} · {number(row.meals)}{" "}
                           {t("meals")}
                         </span>
                       </div>
-                      <div className="mt-1 h-2 w-full rounded-full bg-slate-100">
+                      <div className="mt-1 h-2 w-full rounded-full bg-ink-100">
                         <div
                           className="h-2 rounded-full bg-brand-600"
                           style={{
@@ -234,7 +237,7 @@ export const Impact = () => {
 
             <div className="card">
               <p className="font-medium">{t("Top charities")}</p>
-              <p className="mb-3 text-sm text-slate-500">
+              <p className="mb-3 text-sm text-ink-500">
                 {t("Ranked by the weight they collected.")}
               </p>
 
@@ -246,7 +249,7 @@ export const Impact = () => {
                   )}
                 />
               ) : (
-                <ol className="divide-y divide-slate-100">
+                <ol className="divide-y divide-ink-100">
                   {topCharities.map((row, index) => (
                     <li
                       key={row.id}
@@ -260,7 +263,7 @@ export const Impact = () => {
                           {row.name}
                         </span>
                       </div>
-                      <span className="shrink-0 text-xs text-slate-500">
+                      <span className="shrink-0 text-xs text-ink-500">
                         {number(row.kg)} {t("kg")} · {t("{count} pickups", { count: number(row.deliveries) })}
                       </span>
                     </li>
@@ -270,7 +273,7 @@ export const Impact = () => {
             </div>
           </div>
 
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-500">
             {t(
               "A meal is counted as 2.5 meals per kg of food, which is an estimate used for this project, not an official nutrition figure.",
             )}

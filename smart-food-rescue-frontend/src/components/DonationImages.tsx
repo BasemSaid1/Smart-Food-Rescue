@@ -12,7 +12,7 @@ export const DonationImages = ({ images }: { images?: string[] }) => {
           href={assetUrl(path)}
           target="_blank"
           rel="noreferrer"
-          className="block overflow-hidden rounded-lg border border-slate-200"
+          className="block overflow-hidden rounded-lg border border-ink-200"
         >
           <img
             src={assetUrl(path)}

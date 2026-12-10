@@ -124,6 +124,8 @@ donationSchema
 
 donationSchema.index({ createdBy: 1, createdAt: -1 });
 donationSchema.index({ status: 1, expiresAt: 1 });
+// قوايم الأدمن والتبرعات المتاحة: فلتر بالحالة وترتيب بالأحدث
+donationSchema.index({ status: 1, createdAt: -1 });
 donationSchema.index({ "location.lat": 1, "location.lng": 1 });
 // فهرس جغرافي حقيقي للبحث بالمسافة
 donationSchema.index({ geo: "2dsphere" });

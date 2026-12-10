@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { ErrorBox } from "../components/Spinner";
-import { LanguageToggle } from "../components/LanguageToggle";
+import { ErrorBox } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import { MapPicker } from "../components/MapPicker";
+import { AuthShell } from "../components/AuthShell";
 import { CATEGORIES } from "../types";
 import type { FoodCategory } from "../types";
 
@@ -13,8 +13,14 @@ const CAIRO = { lat: 30.0444, lng: 31.2357 };
 
 export const Signup = () => {
   const { login } = useAuth();
-  const { t } = useI18n();
+  const { t, lockLang } = useI18n();
   const navigate = useNavigate();
+
+  // صفحة الدخول عربي دايمًا ومن غير زرار تبديل لغة
+  useEffect(() => {
+    lockLang("ar");
+    return () => lockLang(null);
+  }, [lockLang]);
 
   const [role, setRole] = useState<"Donor" | "Charity">("Donor");
   const [form, setForm] = useState({
@@ -153,25 +159,19 @@ export const Signup = () => {
   // شاشة تأكيد الإيميل بعد إنشاء الحساب
   if (verification) {
     return (
-      <div className="flex min-h-screen items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md">
-          <div className="mb-6 flex items-center gap-3">
-            <img src="/leaf.svg" alt="" className="h-9 w-9" />
-            <div>
-              <h1 className="text-lg font-semibold">{t("Confirm your email")}</h1>
-              <p className="text-sm text-slate-500">
-                {verification.sent
-                  ? t("We sent a 6-digit code to {email}.", {
-                      email: verification.email,
-                    })
-                  : t(
-                      "We could not send the code right now. Please tap Send a new code and try again.",
-                    )}
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={verifyEmail} className="card space-y-4">
+      <AuthShell
+        title={t("Confirm your email")}
+        subtitle={
+          verification.sent
+            ? t("We sent a 6-digit code to {email}.", {
+                email: verification.email,
+              })
+            : t(
+                "We could not send the code right now. Please tap Send a new code and try again.",
+              )
+        }
+      >
+          <form onSubmit={verifyEmail} className="space-y-4">
             {verifyError ? <ErrorBox message={verifyError} /> : null}
 
             <div>
@@ -197,7 +197,7 @@ export const Signup = () => {
               {verifying ? t("Checking...") : t("Confirm email")}
             </button>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-ink-500">
               {t("You need the code to finish creating your account.")}
             </p>
 
@@ -210,34 +210,23 @@ export const Signup = () => {
               >
                 {t("Send a new code")}
               </button>
-              <Link to="/login" className="text-slate-500 hover:underline">
+              <Link to="/login" className="text-ink-500 hover:underline">
                 {t("Sign in instead")}
               </Link>
             </div>
           </form>
-        </div>
-      </div>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-2xl">
-        <div className="mb-6 flex items-center gap-3">
-          <img src="/leaf.svg" alt="" className="h-9 w-9" />
-          <div>
-            <h1 className="text-lg font-semibold">
-              {t("Create an account")}
-            </h1>
-            <p className="text-sm text-slate-500">
-              {t("Join as a food donor or a charity")}
-            </p>
-          </div>
-          <LanguageToggle className="ms-auto" />
-        </div>
-
+    <AuthShell
+      title={t("Create an account")}
+      subtitle={t("Join as a food donor or a charity")}
+      width="max-w-2xl"
+    >
         <form onSubmit={submitForm} className="space-y-4">
-          <div className="card space-y-4">
+          <div className="space-y-4">
             {error ? <ErrorBox message={error} /> : null}
 
             <div className="grid gap-2 sm:grid-cols-2">
@@ -249,7 +238,7 @@ export const Signup = () => {
                   className={`rounded-lg border px-3 py-2 text-sm ${
                     role === option
                       ? "border-brand-600 bg-brand-50 font-medium text-brand-700"
-                      : "border-slate-200 bg-white text-slate-600"
+                      : "border-ink-200 bg-white text-ink-600"
                   }`}
                 >
                   {option === "Donor"
@@ -343,7 +332,7 @@ export const Signup = () => {
                           className={`rounded-full border px-3 py-1 text-xs ${
                             checked
                               ? "border-brand-600 bg-brand-50 text-brand-700"
-                              : "border-slate-200 bg-white text-slate-600"
+                              : "border-ink-200 bg-white text-ink-600"
                           }`}
                         >
                           {t(category)}
@@ -351,7 +340,7 @@ export const Signup = () => {
                       );
                     })}
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-ink-500">
                     {t(
                       "Admin approval is needed before your charity can request food.",
                     )}
@@ -365,6 +354,8 @@ export const Signup = () => {
               <input
                 type="email"
                 className="input"
+                placeholder="name@example.com"
+                autoComplete="email"
                 value={form.email}
                 onChange={(event) => update("email", event.target.value)}
                 required
@@ -427,7 +418,7 @@ export const Signup = () => {
           <div className="card space-y-3">
             <div>
               <p className="font-medium">{t("Your place on the map")}</p>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-ink-500">
                 {role === "Charity"
                   ? t(
                       "This is your charity address. Donations are ranked for you by distance from this point.",
@@ -456,14 +447,13 @@ export const Signup = () => {
             {loading ? t("Creating...") : t("Create an account")}
           </button>
 
-          <p className="text-center text-sm text-slate-500">
+          <p className="text-center text-sm text-ink-500">
             {t("Already registered?")}{" "}
             <Link to="/login" className="text-brand-700 hover:underline">
               {t("Sign in")}
             </Link>
           </p>
         </form>
-      </div>
-    </div>
+    </AuthShell>
   );
 };

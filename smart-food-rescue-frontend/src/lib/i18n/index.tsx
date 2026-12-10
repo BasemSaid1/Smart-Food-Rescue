@@ -22,15 +22,16 @@ export const getLang = (): Lang => currentLang;
 export const localeOf = (lang: Lang): string =>
   lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
 
-// اللغة: من لينك ?lang=ar لو موجود، وإلا من آخر اختيار محفوظ
+// اللغة: من لينك ?lang=ar لو موجود، وإلا من آخر اختيار محفوظ.
+// الافتراضي عربي، والإنجليزي بيتفعّل بس لو المستخدم اختاره بنفسه.
 const readStored = (): Lang => {
   try {
     const fromUrl = new URLSearchParams(window.location.search).get("lang");
     if (fromUrl === "ar" || fromUrl === "en") return fromUrl;
 
-    return localStorage.getItem(STORAGE_KEY) === "ar" ? "ar" : "en";
+    return localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "ar";
   } catch {
-    return "en";
+    return "ar";
   }
 };
 
@@ -39,6 +40,9 @@ interface II18nValue {
   dir: "rtl" | "ltr";
   setLang: (lang: Lang) => void;
   toggleLang: () => void;
+  // صفحات الدخول والتسجيل واستعادة الباسورد عربي دايمًا وبدون زرار تبديل:
+  // الشاشة بتقفل اللغة على "ar" وهي مفتوحة وبترجعها زي ما كانت وهي خارجة.
+  lockLang: (lang: Lang | null) => void;
   t: (text: string, vars?: Record<string, string | number>) => string;
   formatNumber: (value: number) => string;
   formatDate: (value: string | Date | null | undefined) => string;
@@ -70,14 +74,25 @@ const I18nContext = createContext<II18nValue | null>(null);
 
 export const I18nProvider = ({ children }: { children: ReactNode }) => {
   const [lang, setLangState] = useState<Lang>(readStored);
+  // لغة مقفولة مؤقتًا على شاشة معينة: صفحات الدخول والتسجيل عربي دايمًا
+  const [locked, setLocked] = useState<Lang | null>(null);
+  // اللغة اللي الشاشة بتترسم بيها فعلًا
+  const active = locked ?? lang;
+
+  const lockLang = useCallback((next: Lang | null) => {
+    setLocked(next);
+  }, []);
 
   // الاتجاه واللغة بيتحطوا على <html> عشان الصفحة كلها تتقلب RTL/LTR
   useEffect(() => {
-    currentLang = lang;
+    currentLang = active;
     const root = document.documentElement;
-    root.lang = lang;
-    root.dir = lang === "ar" ? "rtl" : "ltr";
+    root.lang = active;
+    root.dir = active === "ar" ? "rtl" : "ltr";
+  }, [active]);
 
+  // الاختيار المحفوظ بيتغير من زرار التبديل جوه الموقع بس، مش من لغة مقفولة
+  useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, lang);
     } catch {
@@ -86,17 +101,19 @@ export const I18nProvider = ({ children }: { children: ReactNode }) => {
   }, [lang]);
 
   const setLang = useCallback((next: Lang) => {
+    setLocked(null);
     setLangState(next);
   }, []);
 
   const toggleLang = useCallback(() => {
+    setLocked(null);
     setLangState((previous) => (previous === "ar" ? "en" : "ar"));
   }, []);
 
   const t = useCallback(
     (text: string, vars?: Record<string, string | number>): string => {
       const template =
-        lang === "ar" ? (ar[text] ?? text) : (en[text] ?? humanize(text));
+        active === "ar" ? (ar[text] ?? text) : (en[text] ?? humanize(text));
       if (!vars) return template;
 
       return Object.entries(vars).reduce(
@@ -104,32 +121,33 @@ export const I18nProvider = ({ children }: { children: ReactNode }) => {
         template,
       );
     },
-    [lang],
+    [active],
   );
 
   const formatNumber = useCallback(
     (value: number): string =>
-      new Intl.NumberFormat(localeOf(lang)).format(value),
-    [lang],
+      new Intl.NumberFormat(localeOf(active)).format(value),
+    [active],
   );
 
   const formatDate = useCallback(
     (value: string | Date | null | undefined): string =>
-      dateLabel(value, lang, true),
-    [lang],
+      dateLabel(value, active, true),
+    [active],
   );
 
   const value = useMemo<II18nValue>(
     () => ({
-      lang,
-      dir: lang === "ar" ? "rtl" : "ltr",
+      lang: active,
+      dir: active === "ar" ? "rtl" : "ltr",
       setLang,
       toggleLang,
+      lockLang,
       t,
       formatNumber,
       formatDate,
     }),
-    [lang, setLang, toggleLang, t, formatNumber, formatDate],
+    [active, setLang, toggleLang, lockLang, t, formatNumber, formatDate],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

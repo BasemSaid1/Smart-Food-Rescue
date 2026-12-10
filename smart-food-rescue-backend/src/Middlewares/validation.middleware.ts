@@ -11,6 +11,8 @@ export const validation = (schema: schemaType) => {
       key: keyReqType;
       issues: Array<{ message: string; path: (string | number | symbol)[] }>;
     }> = [];
+    let body: unknown;
+
     for (const key of Object.keys(schema) as keyReqType[]) {
       const keySchema = schema[key];
       if (!keySchema) continue;
@@ -24,8 +26,14 @@ export const validation = (schema: schemaType) => {
             path: issue.path,
           })),
         });
+        continue;
       }
-      continue;
+
+      // الـ body بترجع للـ request بالقيم اللي اتحققت فعلًا (Date بدل نص،
+      // رقم بدل نص، والقيم الافتراضية). من غير كده الـ service كانت بتقرأ
+      // النص الخام وتنده getTime على string فترمي 500.
+      // الـ query بتفضل زي ما هي لأن الخدمات بتقرأها كنصوص (blocked="true").
+      if (key === "body") body = validationResults.data;
     }
 
     if (validationErrors.length > 0) {
@@ -33,6 +41,9 @@ export const validation = (schema: schemaType) => {
         cause: validationErrors,
       });
     }
+
+    if (body !== undefined) req.body = body;
+
     next();
   };
 };

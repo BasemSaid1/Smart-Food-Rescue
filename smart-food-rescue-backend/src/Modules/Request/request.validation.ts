@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isoInstant } from "../../Utils/dates/iso-date";
 
 const requestIdParam = z.strictObject({
   requestId: z
@@ -43,9 +44,7 @@ export const pickupRequestSchema = {
 export const schedulePickupSchema = {
   params: requestIdParam,
   body: z.strictObject({
-    scheduledAt: z.coerce.date({
-      error: "Scheduled time must be a valid date",
-    }),
+    scheduledAt: isoInstant("Scheduled time must be a valid date"),
     windowMinutes: z.coerce
       .number()
       .int()

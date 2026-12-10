@@ -316,9 +316,27 @@ memory, which is enough for the local demo: one backend, one instance.
 
 With `REDIS_URL` set, the app uses Redis pub/sub for notifications and the
 `@socket.io/redis-adapter` for socket rooms, so a message sent to an instance
-reaches a user connected to another one. If `REDIS_URL` is set but the packages
-are missing or Redis is down, the app logs a warning and keeps working in memory
-instead of failing to start.
+reaches a user connected to another one.
+
+Redis is optional, and nothing about it can stop the server:
+
+- **Subscribing** (`Utils/notifications/bus.ts`) calls
+  `subscriber.subscribe(channel, listener)` with a real listener function, once,
+  the way `node-redis` v4 expects. The older `subscribe(channel)` plus an
+  `on("message")` handler is what crashed the process with
+  `listener is not a function`.
+- **Connecting** (`Utils/redis/redis.ts`) gives the first connection 5 seconds.
+  If Redis is not there, the clients are closed and the app starts in memory
+  mode. Later attempts are spaced 30 seconds apart, and the notification bridge
+  retries on its own, so a Redis that comes up later is picked up without a
+  restart.
+- **Losing Redis** at runtime only prints one warning per problem. The
+  `error`/`reconnecting` events on both clients have handlers, so nothing is
+  unhandled, and the socket rooms and notifications continue in memory.
+- **Process guards** (`Utils/process-guards.ts`) turn a Redis error that escapes
+  as an `unhandledRejection` or `uncaughtException` into a warning, so the
+  server keeps running. Errors from the app's own code keep their normal
+  behaviour.
 
 ## Security notes
 

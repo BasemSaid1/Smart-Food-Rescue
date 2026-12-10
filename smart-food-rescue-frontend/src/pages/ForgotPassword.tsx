@@ -1,16 +1,22 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
-import { ErrorBox } from "../components/Spinner";
-import { LanguageToggle } from "../components/LanguageToggle";
+import { ErrorBox } from "../components/ui";
 import { useI18n } from "../lib/i18n";
+import { AuthShell } from "../components/AuthShell";
 
 export const ForgotPassword = () => {
-  const { t } = useI18n();
+  const { t, lockLang } = useI18n();
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // صفحة الدخول عربي دايمًا ومن غير زرار تبديل لغة
+  useEffect(() => {
+    lockLang("ar");
+    return () => lockLang(null);
+  }, [lockLang]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -30,21 +36,13 @@ export const ForgotPassword = () => {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-md">
-        <div className="mb-3 flex justify-end">
-          <LanguageToggle />
-        </div>
-        <form onSubmit={submit} className="card space-y-4">
-          <h1 className="text-base font-semibold">
-            {t("Forgot your password?")}
-          </h1>
-          <p className="text-sm text-slate-500">
-            {t(
-              "Enter your account email and we will send you a link to choose a new password.",
-            )}
-          </p>
-
+    <AuthShell
+      title={t("Forgot your password?")}
+      subtitle={t(
+        "Enter your account email and we will send you a link to choose a new password.",
+      )}
+    >
+      <form onSubmit={submit} className="space-y-4">
           {error ? <ErrorBox message={error} /> : null}
 
           {sent ? (
@@ -82,13 +80,12 @@ export const ForgotPassword = () => {
             </>
           )}
 
-          <p className="text-center text-sm text-slate-500">
-            <Link to="/login" className="text-brand-700 hover:underline">
-              {t("Back to sign in")}
-            </Link>
-          </p>
-        </form>
-      </div>
-    </div>
+        <p className="text-center text-sm text-ink-500">
+          <Link to="/login" className="text-brand-700 hover:underline">
+            {t("Back to sign in")}
+          </Link>
+        </p>
+      </form>
+    </AuthShell>
   );
 };

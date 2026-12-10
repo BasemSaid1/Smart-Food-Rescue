@@ -75,6 +75,7 @@ export const cleanupUploadsOnFailure = (
 };
 
 // 2) نتحقق من محتوى الملف الفعلي، ولو مش صورة حقيقية نرفض الطلب كله
+// (الملف الفاضي كمان بيترفض: مفيش بصمة صورة في أول بايتات)
 export const verifyUploadedImages = async (
   req: Request,
   _res: Response,

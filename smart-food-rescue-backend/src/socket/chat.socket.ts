@@ -142,10 +142,14 @@ export const registerChatSocket = (
     },
   );
 
-  // "بيكتب دلوقتي" للطرف التاني في نفس الطلب
-  socket.on("chat:typing", (payload: unknown) => {
+  // "بيكتب دلوقتي" للطرف التاني في نفس الطلب.
+  // بنتحقق إن اللي بيبعت طرف في الطلب زي أي حدث تاني، وإلا أي مستخدم
+  // يقدر يبعت مؤشر كتابة لطلب مش بتاعه
+  socket.on("chat:typing", async (payload: unknown) => {
     try {
       const requestId = readRequestId(payload);
+
+      await loadChatRequest(requestId, userOf(socket));
 
       socket
         .to(requestRoom(requestId))

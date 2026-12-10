@@ -7,10 +7,18 @@ import { CATEGORIES, SAFE_WINDOW_HOURS, STORAGE_TYPES } from "../../types";
 import type { FoodCategory, StorageType } from "../../types";
 
 import { MapPicker } from "../../components/MapPicker";
-import { ErrorBox } from "../../components/Spinner";
+import {
+  ErrorBox,
+  Field,
+  InfoBox,
+  PageHeader,
+  SectionCard,
+  SuccessBox,
+} from "../../components/ui";
 import { useI18n } from "../../lib/i18n";
 import DateTimeField from "../../components/DateTimeField";
 import FileField from "../../components/FileField";
+import { fromLocalInput, localInputToIso, toLocalInput } from "../../lib/dates";
 
 const MAX_IMAGES = 3;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
@@ -22,13 +30,15 @@ const ALLOWED_IMAGE_TYPES = [
   "image/webp",
 ];
 
-const localInput = (date: Date): string => {
-  const offset = date.getTimezoneOffset();
-
-  return new Date(date.getTime() - offset * 60 * 1000)
-    .toISOString()
-    .slice(0, 16);
-};
+// رقم الخطوة: نفس الشكل في كل الأقسام
+const Step = ({ number, title }: { number: number; title: string }) => (
+  <div className="flex items-center gap-2">
+    <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-600 text-xs font-semibold text-white">
+      {number}
+    </span>
+    <h2 className="text-sm font-semibold text-ink-900">{title}</h2>
+  </div>
+);
 
 export const NewDonation = () => {
   const { t } = useI18n();
@@ -43,10 +53,10 @@ export const NewDonation = () => {
     pickupAddress: "",
     lat: 30.0444,
     lng: 31.2357,
-    preparedAt: localInput(new Date(Date.now() - 60 * 60 * 1000)),
+    preparedAt: toLocalInput(new Date(Date.now() - 60 * 60 * 1000)),
     storageType: "Chilled" as StorageType,
-    availableFrom: localInput(new Date()),
-    expiresAt: localInput(new Date(Date.now() + 12 * 60 * 60 * 1000)),
+    availableFrom: toLocalInput(new Date()),
+    expiresAt: toLocalInput(new Date(Date.now() + 12 * 60 * 60 * 1000)),
   });
 
   const [images, setImages] = useState<File[]>([]);
@@ -57,6 +67,7 @@ export const NewDonation = () => {
   const [aiNote, setAiNote] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
   const update = (key: keyof typeof form, value: string | number) => {
@@ -68,23 +79,29 @@ export const NewDonation = () => {
 
   const safeHours = SAFE_WINDOW_HOURS[form.storageType];
 
+  const prepared = fromLocalInput(form.preparedAt);
+  const expires = fromLocalInput(form.expiresAt);
+  const available = fromLocalInput(form.availableFrom);
+
   const windowHours = useMemo(() => {
-    const prepared = new Date(form.preparedAt).getTime();
-    const expires = new Date(form.expiresAt).getTime();
+    if (!prepared || !expires) return 0;
 
-    if (!Number.isFinite(prepared) || !Number.isFinite(expires)) {
-      return 0;
-    }
-
-    return Math.round(((expires - prepared) / 3_600_000) * 10) / 10;
-  }, [form.preparedAt, form.expiresAt]);
+    return (
+      Math.round(((expires.getTime() - prepared.getTime()) / 3_600_000) * 10) /
+      10
+    );
+  }, [prepared, expires]);
 
   const withinEstimate = windowHours > 0 && windowHours <= safeHours;
+  const expiresInPast = Boolean(expires && expires.getTime() <= Date.now());
 
   const useSafeWindow = () => {
-    const prepared = new Date(form.preparedAt).getTime();
+    if (!prepared) return;
 
-    update("expiresAt", localInput(new Date(prepared + safeHours * 3_600_000)));
+    update(
+      "expiresAt",
+      toLocalInput(new Date(prepared.getTime() + safeHours * 3_600_000)),
+    );
   };
 
   // اختيار صور التبرع والتحقق منها قبل الرفع
@@ -184,8 +201,38 @@ export const NewDonation = () => {
     }
   };
 
+  // التحقق قبل الإرسال: رسايل واضحة لكل حقل ناقص
+  const validate = (): string[] => {
+    const problems: string[] = [];
+
+    if (form.title.trim().length < 3) problems.push(t("Add a title"));
+    if (!Number.isFinite(form.quantityKg) || form.quantityKg <= 0)
+      problems.push(t("Add the quantity in kg"));
+    if (form.pickupAddress.trim().length < 3)
+      problems.push(t("Add the pickup address"));
+    if (!prepared) problems.push(t("Pick when the food was prepared"));
+    if (!available) problems.push(t("Pick when the food becomes available"));
+    if (!expires) problems.push(t("Pick when the food expires"));
+
+    if (prepared && expires && expires.getTime() <= prepared.getTime())
+      problems.push(t("The expiry time must be after the preparation time"));
+
+    if (expires && expires.getTime() <= Date.now())
+      problems.push(t("The expiry time is in the past"));
+
+    return problems;
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+
+    const problems = validate();
+    setFieldErrors(problems);
+
+    if (problems.length > 0) {
+      setError("");
+      return;
+    }
 
     setError("");
     setLoading(true);
@@ -197,10 +244,19 @@ export const NewDonation = () => {
         .filter((tag) => tag.length >= 2)
         .slice(0, 6);
 
+      const preparedAtIso = localInputToIso(form.preparedAt);
+      const availableFromIso = localInputToIso(form.availableFrom);
+      const expiresAtIso = localInputToIso(form.expiresAt);
+
+      if (!preparedAtIso || !availableFromIso || !expiresAtIso) {
+        setFieldErrors([t("Pick the dates again")]);
+        return;
+      }
+
       // FormData مطلوب لأن الطلب يحتوي على صور
       const formData = new FormData();
 
-      formData.append("title", form.title);
+      formData.append("title", form.title.trim());
 
       if (form.description) {
         formData.append("description", form.description);
@@ -222,21 +278,15 @@ export const NewDonation = () => {
 
       formData.append("quantityKg", String(Number(form.quantityKg)));
 
-      formData.append("pickupAddress", form.pickupAddress);
+      formData.append("pickupAddress", form.pickupAddress.trim());
 
       formData.append("lat", String(Number(form.lat)));
       formData.append("lng", String(Number(form.lng)));
 
-      formData.append("preparedAt", new Date(form.preparedAt).toISOString());
-
+      formData.append("preparedAt", preparedAtIso);
       formData.append("storageType", form.storageType);
-
-      formData.append(
-        "availableFrom",
-        new Date(form.availableFrom).toISOString(),
-      );
-
-      formData.append("expiresAt", new Date(form.expiresAt).toISOString());
+      formData.append("availableFrom", availableFromIso);
+      formData.append("expiresAt", expiresAtIso);
 
       // اسم الحقل لازم يطابق .array("images")
       images.forEach((image) => {
@@ -261,294 +311,389 @@ export const NewDonation = () => {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">{t("New Donation")}</h1>
+    <div className="space-y-5">
+      <PageHeader
+        title={t("New Donation")}
+        description={t("Add the food details, pickup point and expiry time.")}
+      />
 
-        <p className="text-sm text-slate-500">
-          {t("Add the food details, pickup point and expiry time.")}
-        </p>
-      </div>
+      {error ? <ErrorBox message={error} /> : null}
 
-      <form onSubmit={submit} className="grid gap-6 lg:grid-cols-2">
-        <div className="card space-y-4">
-          {error ? <ErrorBox message={error} /> : null}
+      {fieldErrors.length > 0 ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-danger-100 bg-danger-50 px-4 py-3 text-sm text-danger-700"
+        >
+          <p className="font-medium">{t("Fix these before publishing")}</p>
+          <ul className="mt-1 list-inside list-disc text-xs">
+            {fieldErrors.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
-          <div>
-            <label className="label">{t("Title")}</label>
+      <form onSubmit={submit} className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+        <div className="space-y-5">
+          {/* 1) تفاصيل الأكل */}
+          <SectionCard>
+            <Step number={1} title={t("The food")} />
 
-            <input
-              className="input"
-              value={form.title}
-              onChange={(event) => update("title", event.target.value)}
-              required
-              minLength={3}
-            />
-          </div>
+            <div className="mt-4 space-y-4">
+              <Field label={t("Title")} required htmlFor="donation-title">
+                <input
+                  id="donation-title"
+                  className="input"
+                  value={form.title}
+                  onChange={(event) => update("title", event.target.value)}
+                  required
+                  minLength={3}
+                  placeholder={t("Cooked rice and grilled chicken")}
+                />
+              </Field>
 
-          <div>
-            <label className="label">{t("Description (optional)")}</label>
-
-            <textarea
-              className="input"
-              rows={3}
-              value={form.description}
-              onChange={(event) => update("description", event.target.value)}
-              placeholder={t(
-                "Cooked rice and grilled chicken from tonight's buffet, kept in the fridge",
-              )}
-            />
-
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => void analyse()}
-                disabled={aiLoading}
+              <Field
+                label={t("Description (optional)")}
+                htmlFor="donation-description"
+                hint={t(
+                  "A clear description helps the AI pick the right category.",
+                )}
               >
-                {aiLoading
-                  ? t("Reading description...")
-                  : t("Read description with AI")}
-              </button>
+                <textarea
+                  id="donation-description"
+                  className="input"
+                  rows={3}
+                  value={form.description}
+                  onChange={(event) =>
+                    update("description", event.target.value)
+                  }
+                  placeholder={t(
+                    "Cooked rice and grilled chicken from tonight's buffet, kept in the fridge",
+                  )}
+                />
+              </Field>
 
-              {suggestedCategory ? (
-                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
-                  Gemini: {suggestedCategory}
-                </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn-ghost btn-sm"
+                  onClick={() => void analyse()}
+                  disabled={aiLoading}
+                >
+                  {aiLoading
+                    ? t("Reading description...")
+                    : t("Read description with AI")}
+                </button>
+
+                {suggestedCategory ? (
+                  <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                    Gemini: {t(suggestedCategory)}
+                  </span>
+                ) : null}
+              </div>
+
+              {aiNote ? (
+                <p className="text-xs text-ink-500">{aiNote}</p>
+              ) : null}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("Category")} required htmlFor="donation-cat">
+                  <select
+                    id="donation-cat"
+                    className="input"
+                    value={form.category}
+                    onChange={(event) => {
+                      update("category", event.target.value);
+                      setSuggestedCategory(null);
+                    }}
+                  >
+                    {CATEGORIES.map((category) => (
+                      <option key={category} value={category}>
+                        {t(category)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+
+                <Field
+                  label={t("Quantity (kg)")}
+                  required
+                  htmlFor="donation-qty"
+                >
+                  <input
+                    id="donation-qty"
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    className="input"
+                    value={form.quantityKg}
+                    onChange={(event) =>
+                      update("quantityKg", Number(event.target.value))
+                    }
+                    required
+                  />
+                </Field>
+              </div>
+
+              <Field
+                label={t("Tags (comma separated, optional)")}
+                htmlFor="donation-tags"
+              >
+                <input
+                  id="donation-tags"
+                  className="input"
+                  value={form.tags}
+                  onChange={(event) => update("tags", event.target.value)}
+                  placeholder={t("rice, chicken")}
+                />
+              </Field>
+            </div>
+          </SectionCard>
+
+          {/* 2) المواعيد */}
+          <SectionCard>
+            <Step number={2} title={t("Timing")} />
+
+            <div className="mt-4 space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("Prepared at")} required>
+                  <DateTimeField
+                    value={form.preparedAt}
+                    onChange={(event) =>
+                      update("preparedAt", event.target.value)
+                    }
+                    required
+                  />
+                </Field>
+
+                <Field label={t("Storage")} required htmlFor="donation-storage">
+                  <select
+                    id="donation-storage"
+                    className="input"
+                    value={form.storageType}
+                    onChange={(event) =>
+                      update("storageType", event.target.value)
+                    }
+                  >
+                    {STORAGE_TYPES.map((storage) => (
+                      <option key={storage} value={storage}>
+                        {t(storage)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("Available from")} required>
+                  <DateTimeField
+                    value={form.availableFrom}
+                    onChange={(event) =>
+                      update("availableFrom", event.target.value)
+                    }
+                    required
+                  />
+                </Field>
+
+                <Field label={t("Expires at")} required>
+                  <DateTimeField
+                    value={form.expiresAt}
+                    onChange={(event) =>
+                      update("expiresAt", event.target.value)
+                    }
+                    required
+                  />
+                </Field>
+              </div>
+
+              <div
+                className={`rounded-lg px-3 py-2 text-xs ${
+                  withinEstimate
+                    ? "bg-brand-50 text-brand-700"
+                    : "bg-warn-50 text-warn-700"
+                }`}
+              >
+                <p>
+                  {t(
+                    "Pickup window {window}h, {storage} storage estimate {safe}h.",
+                    {
+                      window: windowHours,
+                      storage: t(form.storageType),
+                      safe: safeHours,
+                    },
+                  )}{" "}
+                  {withinEstimate
+                    ? t(
+                        "Inside the estimate, so charities can match this donation.",
+                      )
+                    : t(
+                        "Over the estimate, so charities will not match this donation.",
+                      )}
+                </p>
+
+                <p className="mt-1 text-ink-500">
+                  {t(
+                    "Educational estimate, not a food safety certificate. The donor sets the expiry time.",
+                  )}
+                </p>
+
+                {!withinEstimate ? (
+                  <button
+                    type="button"
+                    className="mt-2 font-medium text-brand-700 hover:underline"
+                    onClick={useSafeWindow}
+                  >
+                    {t("Set expiry to the {hours}h estimate", {
+                      hours: safeHours,
+                    })}
+                  </button>
+                ) : null}
+              </div>
+
+              {expiresInPast ? (
+                <ErrorBox message={t("The expiry time is in the past")} />
               ) : null}
             </div>
+          </SectionCard>
 
-            {aiNote ? (
-              <p className="mt-1 text-xs text-slate-500">{aiNote}</p>
-            ) : null}
-          </div>
+          {/* 3) الصور ومكان الاستلام */}
+          <SectionCard>
+            <Step number={3} title={t("Photos and pickup point")} />
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">{t("Category")}</label>
+            <div className="mt-4 space-y-4">
+              <div>
+                <FileField
+                  label={t("Choose files")}
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  multiple
+                  onChange={handleImagesChange}
+                  disabled={images.length >= MAX_IMAGES}
+                />
 
-              <select
-                className="input"
-                value={form.category}
-                onChange={(event) => {
-                  update("category", event.target.value);
-                  setSuggestedCategory(null);
-                }}
-              >
-                {CATEGORIES.map((category) => (
-                  <option key={category} value={category}>
-                    {t(category)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="label">{t("Quantity (kg)")}</label>
-
-              <input
-                type="number"
-                step="0.1"
-                min="0.1"
-                className="input"
-                value={form.quantityKg}
-                onChange={(event) =>
-                  update("quantityKg", Number(event.target.value))
-                }
-                required
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="label">
-              {t("Tags (comma separated, optional)")}
-            </label>
-
-            <input
-              className="input"
-              value={form.tags}
-              onChange={(event) => update("tags", event.target.value)}
-              placeholder={t("rice, chicken")}
-            />
-          </div>
-
-          {/* صور التبرع */}
-          <div className="space-y-3">
-            <div>
-              <label className="label">{t("Donation images (optional)")}</label>
-
-              <FileField
-                label={t("Choose files")}
-                accept="image/png,image/jpeg,image/jpg,image/webp"
-                multiple
-                onChange={handleImagesChange}
-                disabled={images.length >= MAX_IMAGES}
-              />
-
-              <p className="mt-1 text-xs text-slate-500">
-                {t(
-                  "Up to 3 images. PNG, JPG or WEBP. Maximum 5 MB per image.",
-                )}
-              </p>
-            </div>
-
-            {images.length > 0 ? (
-              <div className="space-y-2">
-                {images.map((image, index) => (
-                  <div
-                    key={`${image.name}-${image.lastModified}-${index}`}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 p-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">
-                        {image.name}
-                      </p>
-
-                      <p className="text-xs text-slate-500">
-                        {(image.size / (1024 * 1024)).toFixed(2)} MB
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="btn-ghost shrink-0 text-danger-600"
-                      onClick={() => removeImage(index)}
-                    >
-                      {t("Remove")}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </div>
-
-          <div>
-            <label className="label">{t("Pickup address")}</label>
-
-            <input
-              className="input"
-              value={form.pickupAddress}
-              onChange={(event) => update("pickupAddress", event.target.value)}
-              required
-              minLength={3}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">{t("Prepared at")}</label>
-
-              <DateTimeField
-                value={form.preparedAt}
-                onChange={(event) => update("preparedAt", event.target.value)}
-                required
-              />
-            </div>
-
-            <div>
-              <label className="label">{t("Storage")}</label>
-
-              <select
-                className="input"
-                value={form.storageType}
-                onChange={(event) => update("storageType", event.target.value)}
-              >
-                {STORAGE_TYPES.map((storage) => (
-                  <option key={storage} value={storage}>
-                    {t(storage)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">{t("Available from")}</label>
-
-              <DateTimeField
-                value={form.availableFrom}
-                onChange={(event) =>
-                  update("availableFrom", event.target.value)
-                }
-                required
-              />
-            </div>
-
-            <div>
-              <label className="label">{t("Expires at")}</label>
-
-              <DateTimeField
-                value={form.expiresAt}
-                onChange={(event) => update("expiresAt", event.target.value)}
-                required
-              />
-            </div>
-          </div>
-
-          <div
-            className={`rounded-lg px-3 py-2 text-xs ${
-              withinEstimate
-                ? "bg-brand-50 text-brand-700"
-                : "bg-warn-50 text-warn-700"
-            }`}
-          >
-            <p>
-              {t(
-                "Pickup window {window}h, {storage} storage estimate {safe}h.",
-                {
-                  window: windowHours,
-                  storage: t(form.storageType),
-                  safe: safeHours,
-                },
-              )}{" "}
-              {withinEstimate
-                ? t("Inside the estimate, so charities can match this donation.")
-                : t(
-                    "Over the estimate, so charities will not match this donation.",
+                <p className="mt-1 text-xs text-ink-500">
+                  {t(
+                    "Up to 3 images. PNG, JPG or WEBP. Maximum 5 MB per image.",
                   )}
-            </p>
+                </p>
 
-            <p className="mt-1 text-slate-500">
-              {t(
-                "Educational estimate, not a food safety certificate. The donor sets the expiry time.",
-              )}
-            </p>
+                {images.length > 0 ? (
+                  <div className="mt-2 space-y-2">
+                    {images.map((image, index) => (
+                      <div
+                        key={`${image.name}-${image.lastModified}-${index}`}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-ink-200 p-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">
+                            {image.name}
+                          </p>
+                          <p className="text-xs text-ink-500">
+                            {(image.size / (1024 * 1024)).toFixed(2)} MB
+                          </p>
+                        </div>
 
-            {!withinEstimate ? (
-              <button
-                type="button"
-                className="mt-2 text-brand-700 hover:underline"
-                onClick={useSafeWindow}
-              >
-                {t("Set expiry to the {hours}h estimate", {
-                  hours: safeHours,
-                })}
-              </button>
-            ) : null}
-          </div>
+                        <button
+                          type="button"
+                          className="btn-ghost btn-sm shrink-0 text-danger-700"
+                          onClick={() => removeImage(index)}
+                        >
+                          {t("Remove")}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
 
-          <button className="btn-primary w-full" disabled={loading}>
-            {loading ? t("Publishing...") : t("Publish donation")}
-          </button>
+              <Field label={t("Pickup address")} required htmlFor="donation-addr">
+                <input
+                  id="donation-addr"
+                  className="input"
+                  value={form.pickupAddress}
+                  onChange={(event) =>
+                    update("pickupAddress", event.target.value)
+                  }
+                  required
+                  minLength={3}
+                />
+              </Field>
+
+              <MapPicker
+                lat={Number(form.lat)}
+                lng={Number(form.lng)}
+                onChange={(lat, lng, label) => {
+                  update("lat", lat);
+                  update("lng", lng);
+
+                  if (label && !form.pickupAddress) {
+                    update("pickupAddress", label);
+                  }
+                }}
+              />
+            </div>
+          </SectionCard>
         </div>
 
-        <div className="card space-y-3">
-          <p className="text-sm font-medium">{t("Pickup location")}</p>
+        {/* ملخص جانبي + الإجراء الأساسي */}
+        <div className="space-y-5 lg:sticky lg:top-20 lg:self-start">
+          <SectionCard title={t("Summary")}>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-500">{t("Quantity (kg)")}</dt>
+                <dd className="font-medium">
+                  {Number.isFinite(form.quantityKg) ? form.quantityKg : 0}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-500">{t("Category")}</dt>
+                <dd className="font-medium">{t(form.category)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-500">{t("Storage")}</dt>
+                <dd className="font-medium">{t(form.storageType)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-500">{t("Pickup window")}</dt>
+                <dd className="font-medium">
+                  {windowHours > 0
+                    ? `${windowHours} ${t("hours")}`
+                    : t("Not set")}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-500">{t("Images")}</dt>
+                <dd className="font-medium">
+                  {images.length} / {MAX_IMAGES}
+                </dd>
+              </div>
+            </dl>
 
-          <MapPicker
-            lat={Number(form.lat)}
-            lng={Number(form.lng)}
-            onChange={(lat, lng, label) => {
-              update("lat", lat);
-              update("lng", lng);
+            {withinEstimate ? (
+              <div className="mt-3">
+                <SuccessBox
+                  message={t("Inside the storage estimate, charities can match it.")}
+                />
+              </div>
+            ) : null}
 
-              if (label && !form.pickupAddress) {
-                update("pickupAddress", label);
-              }
-            }}
-          />
+            <button
+              className="btn-primary mt-4 w-full"
+              disabled={loading}
+              type="submit"
+            >
+              {loading ? t("Publishing...") : t("Publish donation")}
+            </button>
+
+            <p className="mt-2 text-center text-[11px] text-ink-400">
+              {t("Required fields are marked with *")}
+            </p>
+          </SectionCard>
+
+          <InfoBox title={t("What happens next")}>
+            {t(
+              "Charities nearby see the donation, request it, and you accept the one that fits.",
+            )}
+          </InfoBox>
         </div>
       </form>
     </div>

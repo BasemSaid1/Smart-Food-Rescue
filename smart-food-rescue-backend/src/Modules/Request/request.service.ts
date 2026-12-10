@@ -37,6 +37,7 @@ import {
   AuditEntityEnum,
 } from "../../DB/Models/audit-log.model";
 import { writeAudit } from "../../Utils/audit/audit";
+import { parseInstant } from "../../Utils/dates/iso-date";
 
 const donationFields =
   "title quantityKg category pickupAddress location expiresAt status images";
@@ -557,7 +558,15 @@ class RequestService {
     const { requestId }: IRequestIdParamsDTO = req.params as {
       requestId: string;
     };
-    const { scheduledAt, windowMinutes, note }: ISchedulePickupDTO = req.body;
+    const { scheduledAt: rawScheduledAt, windowMinutes, note }: ISchedulePickupDTO =
+      req.body;
+
+    // الموعد ممكن يوصل Date من الـ validation أو نص ISO من مسار تاني.
+    // من غير التحويل ده كان نص بيوصل لـ getTime() فالسيرفر بيرمي 500
+    const scheduledAt = parseInstant(rawScheduledAt);
+
+    if (!scheduledAt)
+      throw new BadRequestsExceptions("Scheduled time must be a valid date");
 
     const request = await RequestModel.findById(requestId);
     if (!request) throw new NotFoundExceptions("Request Not Found");

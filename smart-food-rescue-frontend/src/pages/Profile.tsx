@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { ErrorBox } from "../components/Spinner";
+import { ErrorBox, PageHeader, SectionCard, SuccessBox } from "../components/ui";
 import { useI18n } from "../lib/i18n";
 import { MapPicker } from "../components/MapPicker";
 import { CATEGORIES } from "../types";
@@ -91,23 +91,37 @@ export const Profile = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">{t("My Profile")}</h1>
-        <p className="text-sm text-slate-500">
-          {user.role === "Charity"
+      <PageHeader
+        title={t("My Profile")}
+        description={
+          user.role === "Charity"
             ? t(
                 "Your location, capacity and accepted food decide which donations you get and how they are ranked.",
               )
             : t(
                 "Your location is used as the default pickup point for new donations.",
-              )}
-        </p>
-      </div>
+              )
+        }
+      />
 
-      <div className="card flex flex-wrap items-center justify-between gap-2">
+      <SectionCard
+        title={t("Account")}
+        actions={
+          user.role === "Charity" ? (
+            <button
+              type="button"
+              className="btn-ghost btn-sm"
+              onClick={() => void refreshProfile()}
+            >
+              {t("Check verification")}
+            </button>
+          ) : null
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm font-medium">{user.email}</p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-500">
             {t(`${user.role} account`)}
             {user.role === "Charity"
               ? ` - ${t("verification")}: ${t(
@@ -116,25 +130,13 @@ export const Profile = () => {
               : ""}
           </p>
         </div>
-        {user.role === "Charity" ? (
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => void refreshProfile()}
-          >
-            {t("Check verification")}
-          </button>
-        ) : null}
-      </div>
+        </div>
+      </SectionCard>
 
       <form onSubmit={save} className="space-y-4">
-        <div className="card space-y-4">
+        <SectionCard title={t("Personal details")}>
           {error ? <ErrorBox message={error} /> : null}
-          {saved ? (
-            <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700">
-              {t("Profile saved.")}
-            </p>
-          ) : null}
+          {saved ? <SuccessBox message={t("Profile saved.")} /> : null}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -239,7 +241,7 @@ export const Profile = () => {
                         className={`rounded-full border px-3 py-1 text-xs ${
                           checked
                             ? "border-brand-600 bg-brand-50 text-brand-700"
-                            : "border-slate-200 bg-white text-slate-600"
+                            : "border-ink-200 bg-white text-ink-600"
                         }`}
                       >
                         {category}
@@ -247,7 +249,7 @@ export const Profile = () => {
                     );
                   })}
                 </div>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-ink-500">
                   {t(
                     "Donations outside these categories are filtered out before ranking.",
                   )}
@@ -255,12 +257,12 @@ export const Profile = () => {
               </div>
             </>
           ) : null}
-        </div>
+        </SectionCard>
 
-        <div className="card space-y-3">
+        <SectionCard title={t("Your location")}>
           <div>
-            <p className="font-medium">{t("Your location")}</p>
-            <p className="text-sm text-slate-500">
+            <p className="font-medium text-ink-800">{t("Your location")}</p>
+            <p className="text-sm text-ink-500">
               {user.role === "Charity"
                 ? t(
                     "AI picks and the distance on every donation are measured from this point.",
@@ -280,7 +282,7 @@ export const Profile = () => {
               if (label && !form.address) update("address", label);
             }}
           />
-        </div>
+        </SectionCard>
 
         <button className="btn-primary w-full sm:w-auto" disabled={saving}>
           {saving ? t("Saving...") : t("Save profile")}

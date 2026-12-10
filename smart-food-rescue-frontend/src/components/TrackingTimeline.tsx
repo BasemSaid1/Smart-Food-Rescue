@@ -5,32 +5,57 @@ import type { Tracking } from "../types";
 export const TrackingTimeline = ({ tracking }: { tracking: Tracking }) => {
   const { t, formatDate } = useI18n();
 
+  // الطلب اللي خلص أو اتلغى مالوش "خطوة جاية": بنعرض حالته في الشارة بس
+  const terminal =
+    tracking.nextStep === "done" ||
+    tracking.nextStep === "cancelled" ||
+    tracking.nextStep === "rejected";
+  const nextStep = terminal ? "" : tracking.nextStep;
+
   return (
-    <div className="mt-4">
-      <ol className="flex flex-wrap items-center gap-2 text-xs">
-        {tracking.stages.map((stage) => (
-          <li
-            key={stage.key}
-            className={`flex items-center gap-1 rounded-full px-2 py-1 ${
-              stage.done
-                ? "bg-brand-50 font-medium text-brand-700"
-                : "bg-slate-100 text-slate-500"
-            }`}
-          >
-            <span>{t(stage.key)}</span>
-            {stage.at ? (
-              <span className="text-[11px] text-slate-500">
-                {formatDate(stage.at)}
-              </span>
+    <div className="mt-4 rounded-lg bg-ink-50 px-3 py-3">
+      <ol className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+        {tracking.stages.map((stage, index) => (
+          <li key={stage.key} className="flex items-center gap-1.5">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 ${
+                stage.done
+                  ? "bg-brand-600 font-medium text-white"
+                  : "bg-white text-ink-500 ring-1 ring-inset ring-ink-200"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  stage.done ? "bg-white" : "bg-ink-300"
+                }`}
+                aria-hidden="true"
+              />
+              {t(stage.key)}
+              {stage.at ? (
+                <span
+                  className={stage.done ? "text-white/80" : "text-ink-400"}
+                >
+                  {formatDate(stage.at)}
+                </span>
+              ) : null}
+            </span>
+            {index < tracking.stages.length - 1 ? (
+              <span
+                className="h-px w-4 shrink-0 bg-ink-200"
+                aria-hidden="true"
+              />
             ) : null}
           </li>
         ))}
       </ol>
 
+      {nextStep || tracking.scheduledAt || tracking.overdue ? (
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-full bg-slate-900/5 px-2 py-1 text-slate-700">
-          {t("Next step")}: {t(tracking.nextStep)}
-        </span>
+        {nextStep ? (
+          <span className="rounded-full bg-white px-2 py-1 font-medium text-ink-700 ring-1 ring-inset ring-ink-200">
+            {t("Next step")}: {t(nextStep)}
+          </span>
+        ) : null}
         {tracking.scheduledAt ? (
           <span className="rounded-full bg-brand-50 px-2 py-1 text-brand-700">
             {t("Pickup scheduled")}: {formatDate(tracking.scheduledAt)}
@@ -42,6 +67,7 @@ export const TrackingTimeline = ({ tracking }: { tracking: Tracking }) => {
           </span>
         ) : null}
       </div>
+      ) : null}
     </div>
   );
 };

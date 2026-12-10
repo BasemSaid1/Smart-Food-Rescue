@@ -279,11 +279,28 @@ test("typing is relayed to the other side of the request only", async () => {
 
   const handler = fake.handlers.get("chat:typing");
   assert.ok(handler);
-  handler({ requestId: request._id.toString() });
+  await handler({ requestId: request._id.toString() });
 
   assert.equal(fake.relayed.length, 1);
   assert.equal(fake.relayed[0]?.room, `request:${request._id.toString()}`);
   assert.equal(fake.relayed[0]?.event, "chat:typing");
+});
+
+test("typing is not relayed for a request the user is not part of", async () => {
+  const donor = await makeDonor();
+  const charity = await makeCharity();
+  const outsider = await makeCharity();
+  const request = await makeRequest(donor._id, charity._id);
+
+  const { io } = fakeIo();
+  const fake = fakeSocket(outsider._id.toString(), RoleEnum.Charity);
+  registerChatSocket(io, fake.socket);
+
+  const handler = fake.handlers.get("chat:typing");
+  assert.ok(handler);
+  await handler({ requestId: request._id.toString() });
+
+  assert.equal(fake.relayed.length, 0);
 });
 
 test("a bad request id is refused before touching the database", async () => {

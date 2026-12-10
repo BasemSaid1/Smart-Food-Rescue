@@ -4,9 +4,22 @@ import { api, errorMessage } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import type { Donation } from "../../types";
 import { CATEGORIES, STORAGE_TYPES } from "../../types";
-import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
+import {
+  EmptyState,
+  ErrorBox,
+  PageHeader,
+  SectionCard,
+  SkeletonList,
+} from "../../components/ui";
 import { distanceLabel, timeLeft } from "../../lib/format";
 import { useI18n } from "../../lib/i18n";
+
+const EMPTY_FILTERS = {
+  q: "",
+  category: "",
+  storageType: "",
+  radiusKm: 20,
+};
 
 export const CharityBrowse = () => {
   const { user } = useAuth();
@@ -15,10 +28,7 @@ export const CharityBrowse = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [filters, setFilters] = useState({
-    q: "",
-    category: "",
-    storageType: "",
-    radiusKm: 20,
+    ...EMPTY_FILTERS,
     useLocation: Boolean(user?.location),
   });
 
@@ -51,105 +61,24 @@ export const CharityBrowse = () => {
     void load();
   }, [load]);
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">{t("Available food")}</h1>
-          <p className="text-sm text-slate-500">
-            {t("{count} donations ready to collect", {
-              count: donations.length,
-            })}
-          </p>
-        </div>
-        <Link to="/charity/map" className="btn-ghost">
-          {t("Map View")}
-        </Link>
-      </div>
+  const filtersActive =
+    Boolean(filters.q) ||
+    Boolean(filters.category) ||
+    Boolean(filters.storageType);
 
-      <div className="card grid gap-3 sm:grid-cols-5">
-        <div>
-          <label className="label">{t("Search")}</label>
-          <input
-            className="input"
-            placeholder={t("bread, rice...")}
-            value={filters.q}
-            onChange={(event) =>
-              setFilters((current) => ({ ...current, q: event.target.value }))
-            }
-          />
-        </div>
-        <div>
-          <label className="label">{t("Category")}</label>
-          <select
-            className="input"
-            value={filters.category}
-            onChange={(event) =>
-              setFilters((current) => ({
-                ...current,
-                category: event.target.value,
-              }))
-            }
-          >
-            <option value="">{t("All")}</option>
-            {CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {t(category)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="label">{t("Storage")}</label>
-          <select
-            className="input"
-            value={filters.storageType}
-            onChange={(event) =>
-              setFilters((current) => ({
-                ...current,
-                storageType: event.target.value,
-              }))
-            }
-          >
-            <option value="">{t("All")}</option>
-            {STORAGE_TYPES.map((storage) => (
-              <option key={storage} value={storage}>
-                {t(storage)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="label">{t("Radius (km)")}</label>
-          <input
-            type="number"
-            min="1"
-            className="input"
-            value={filters.radiusKm}
-            onChange={(event) =>
-              setFilters((current) => ({
-                ...current,
-                radiusKm: Number(event.target.value),
-              }))
-            }
-          />
-        </div>
-        <div className="flex items-end">
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            <input
-              type="checkbox"
-              checked={filters.useLocation}
-              onChange={(event) =>
-                setFilters((current) => ({
-                  ...current,
-                  useLocation: event.target.checked,
-                }))
-              }
-            />
-            {t("Near my location")}
-          </label>
-        </div>
-      </div>
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title={t("Available food")}
+        description={t("{count} donations ready to collect", {
+          count: donations.length,
+        })}
+        actions={
+          <Link to="/charity/recommendations" className="btn-ghost">
+            {t("AI Picks")}
+          </Link>
+        }
+      />
 
       {user && !user.location ? (
         <div className="rounded-lg border border-warn-100 bg-warn-50 px-4 py-3 text-sm text-warn-700">
@@ -170,46 +99,187 @@ export const CharityBrowse = () => {
         </div>
       ) : null}
 
+      <SectionCard title={t("Filter")}>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className="label" htmlFor="browse-search">
+              {t("Search")}
+            </label>
+            <input
+              id="browse-search"
+              className="input"
+              placeholder={t("bread, rice...")}
+              value={filters.q}
+              onChange={(event) =>
+                setFilters((current) => ({ ...current, q: event.target.value }))
+              }
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="browse-category">
+              {t("Category")}
+            </label>
+            <select
+              id="browse-category"
+              className="input"
+              value={filters.category}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  category: event.target.value,
+                }))
+              }
+            >
+              <option value="">{t("All")}</option>
+              {CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {t(category)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="browse-storage">
+              {t("Storage")}
+            </label>
+            <select
+              id="browse-storage"
+              className="input"
+              value={filters.storageType}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  storageType: event.target.value,
+                }))
+              }
+            >
+              <option value="">{t("All")}</option>
+              {STORAGE_TYPES.map((storage) => (
+                <option key={storage} value={storage}>
+                  {t(storage)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="browse-radius">
+              {t("Radius (km)")}
+            </label>
+            <input
+              id="browse-radius"
+              type="number"
+              min="1"
+              className="input"
+              value={filters.radiusKm}
+              disabled={!filters.useLocation}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  radiusKm: Number(event.target.value),
+                }))
+              }
+            />
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-ink-600">
+            <input
+              type="checkbox"
+              checked={filters.useLocation}
+              disabled={!user?.location}
+              onChange={(event) =>
+                setFilters((current) => ({
+                  ...current,
+                  useLocation: event.target.checked,
+                }))
+              }
+            />
+            {t("Near my location")}
+          </label>
+
+          {filtersActive ? (
+            <button
+              type="button"
+              className="text-xs font-medium text-brand-700 hover:underline"
+              onClick={() =>
+                setFilters((current) => ({ ...current, ...EMPTY_FILTERS }))
+              }
+            >
+              {t("Clear filters")}
+            </button>
+          ) : null}
+        </div>
+      </SectionCard>
+
       {error ? <ErrorBox message={error} /> : null}
-      {loading ? <Spinner /> : null}
+      {loading ? <SkeletonList rows={3} /> : null}
 
       {!loading && donations.length === 0 ? (
         <EmptyState
           title={t("No matching donations")}
           hint={t("Try a wider radius or clear the filters.")}
+          action={
+            filtersActive ? (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() =>
+                  setFilters((current) => ({ ...current, ...EMPTY_FILTERS }))
+                }
+              >
+                {t("Clear filters")}
+              </button>
+            ) : null
+          }
         />
       ) : null}
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {donations.map((donation) => (
-          <Link
-            key={donation._id}
-            to={`/charity/donations/${donation._id}`}
-            className="card transition hover:border-brand-300"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <p className="font-medium">{donation.title}</p>
-              <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
-                {donation.quantityKg} {t("kg")}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-slate-500">
-              {t(donation.category)} - {donation.pickupAddress}
-            </p>
-            <p className="mt-3 text-xs text-slate-500">
-              {timeLeft(donation.expiresAt)}
-              {distanceLabel(donation.distanceKm)
-                ? ` - ${distanceLabel(donation.distanceKm)}`
-                : ""}
-              {` - ${t(donation.storageType)} ${t("storage")}`}
-            </p>
-            {donation.eligibility && !donation.eligibility.eligible ? (
-              <p className="mt-2 rounded bg-warn-50 px-2 py-1 text-xs text-warn-700">
-                {t("Not matchable")}: {donation.eligibility.reasons.join(", ")}
+        {donations.map((donation) => {
+          const away = distanceLabel(donation.distanceKm);
+
+          return (
+            <Link
+              key={donation._id}
+              to={`/charity/donations/${donation._id}`}
+              className="card flex flex-col transition hover:border-brand-300 hover:shadow-md"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 font-medium text-ink-900">
+                  {donation.title}
+                </p>
+                <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
+                  {donation.quantityKg} {t("kg")}
+                </span>
+              </div>
+
+              <p className="mt-1 text-sm text-ink-500">{t(donation.category)}</p>
+
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="chip">{timeLeft(donation.expiresAt)}</span>
+                {away ? <span className="chip">{away}</span> : null}
+                <span className="chip">
+                  {t(donation.storageType)} {t("storage")}
+                </span>
+              </div>
+
+              <p className="mt-2 line-clamp-1 text-xs text-ink-500">
+                {donation.pickupAddress}
               </p>
-            ) : null}
-          </Link>
-        ))}
+
+              {donation.eligibility && !donation.eligibility.eligible ? (
+                <p className="mt-2 rounded bg-warn-50 px-2 py-1 text-xs text-warn-700">
+                  {t("Not matchable")}: {donation.eligibility.reasons.join(", ")}
+                </p>
+              ) : null}
+
+              <span className="mt-3 block border-t border-ink-100 pt-2 text-xs font-medium text-brand-700">
+                {t("View and request")} →
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

@@ -92,6 +92,12 @@
     text-align: end;
   }
 
+  /* كل عنصر بيتنقر بيه لازم يبان عليه الفوكس بلوحة المفاتيح */
+  :focus-visible {
+    outline: 2px solid #0f7355;
+    outline-offset: 2px;
+  }
+
   ::selection {
     background: #d7ece3;
   }
@@ -115,8 +121,17 @@
     @apply btn border border-ink-200 bg-white text-ink-700 hover:bg-ink-100;
   }
 
+  .btn-soft {
+    @apply btn bg-brand-50 text-brand-700 hover:bg-brand-100;
+  }
+
   .btn-danger {
     @apply btn bg-danger-600 text-white hover:bg-danger-700;
+  }
+
+  /* زرار صغير للجداول والأشرطة: نفس الشكل بحجم أقل */
+  .btn-sm {
+    @apply gap-1.5 rounded-lg px-3 py-1.5 text-xs;
   }
 
   .input {
@@ -124,7 +139,12 @@
   }
 
   .label {
-    @apply mb-1 block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-400;
+    @apply mb-1.5 block text-xs font-medium text-ink-600;
+  }
+
+  /* شريحة معلومة صغيرة: المسافة، الوزن، النوع */
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full bg-ink-100 px-2 py-0.5 text-xs font-medium text-ink-700;
   }
 
   /* حقل التاريخ والوقت: نص منسق بإيدينا فوق نص المتصفح */
@@ -164,6 +184,21 @@
     .dt-field:focus-within .dt-display {
       display: none;
     }
+  }
+
+  /* شات: سكرول ناعم وشريط رفيع */
+  .chat-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #dde0e4 transparent;
+  }
+
+  .chat-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .chat-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: #dde0e4;
   }
 
   .leaflet-container {

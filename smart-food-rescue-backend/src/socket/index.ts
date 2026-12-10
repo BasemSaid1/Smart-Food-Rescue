@@ -4,8 +4,13 @@ import { corsOptions } from "../Utils/cors/cors";
 import { ACCESS_COOKIE, parseCookies } from "../Utils/security/cookies";
 import { decodeTokenValue } from "../Utils/security/token";
 import { RoleEnum } from "../Utils/enums/user.enum";
-import { getRedisClients, loadOptionalModule } from "../Utils/redis/redis";
-import { registerChatSocket } from "./chat.socket";
+import {
+  getRedisClients,
+  loadOptionalModule,
+  messageOf,
+  warnOnce,
+} from "../Utils/redis/redis";
+import { IChatSocketData, registerChatSocket } from "./chat.socket";
 import { setIO } from "./io.registry";
 
 interface IRedisAdapterModule {
@@ -29,6 +34,25 @@ const tokenFromHandshake = (socket: Socket): string | undefined => {
   return parseCookies(socket.handshake.headers.cookie)[ACCESS_COOKIE];
 };
 
+// اتصال جديد أو اتصال رجع بعد انقطاع لحظي.
+// مع connectionStateRecovery السوكيت بيرجع بنفس الغرف والرسايل اللي فاتته،
+// بس io.use مش بيتنفذ تاني و socket.data بيفضل فاضي. لو سيبناها كده أي
+// chat:message بعد الرجوع بيرمي خطأ. بنقفل الاتصال عشان العميل يعمل
+// handshake جديد بالتوكن، بدل ما الشات يفضل بايظ لحد ما يقفل الصفحة.
+export const handleConnection = (
+  io: SocketServer,
+  socket: Socket,
+): void => {
+  const data = socket.data as Partial<IChatSocketData>;
+
+  if (!data?.userId || !data?.role) {
+    socket.disconnect(true);
+    return;
+  }
+
+  registerChatSocket(io, socket);
+};
+
 export const createSocketServer = async (
   server: HttpServer,
 ): Promise<SocketServer> => {
@@ -43,25 +67,35 @@ export const createSocketServer = async (
 
   // Redis adapter بيخلي الرسايل توصل للغرف على كل الـ instances.
   // من غيره الغرف في الذاكرة، وده كفاية على instance واحدة.
-  const clients = await getRedisClients();
+  try {
+    const clients = await getRedisClients();
 
-  if (clients) {
-    const adapter = loadOptionalModule<IRedisAdapterModule>(
-      "@socket.io/redis-adapter",
-    );
+    if (clients) {
+      const adapter = loadOptionalModule<IRedisAdapterModule>(
+        "@socket.io/redis-adapter",
+      );
 
-    if (adapter?.createAdapter) {
-      io.adapter(
-        adapter.createAdapter(clients.pub, clients.sub) as Parameters<
-          SocketServer["adapter"]
-        >[0],
-      );
-      console.log("[socket] redis adapter is on");
-    } else {
-      console.warn(
-        "[socket] REDIS_URL is set but @socket.io/redis-adapter is not installed, single instance only",
-      );
+      if (adapter?.createAdapter) {
+        io.adapter(
+          adapter.createAdapter(clients.pub, clients.sub) as Parameters<
+            SocketServer["adapter"]
+          >[0],
+        );
+        console.log("[socket] redis adapter is on");
+      } else {
+        warnOnce(
+          "adapter-missing",
+          "[socket] REDIS_URL is set but @socket.io/redis-adapter is not installed, single instance only",
+        );
+      }
     }
+  } catch (error) {
+    // الأداپتر اختياري: لو فشل بنكمل بغرف في الذاكرة على instance واحدة
+    warnOnce(
+      "adapter",
+      "[socket] redis adapter could not start, staying on one instance:",
+      messageOf(error),
+    );
   }
 
   // المصادقة بنفس توكن الجلسة الحالي (JWT + session في الداتابيز)
@@ -81,7 +115,7 @@ export const createSocketServer = async (
   });
 
   io.on("connection", (socket) => {
-    registerChatSocket(io, socket);
+    handleConnection(io, socket);
   });
 
   setIO(io);

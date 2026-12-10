@@ -1,5 +1,5 @@
-import { Request } from "express";
-import multer, { FileFilterCallback, StorageEngine } from "multer";
+import { Request, Response, NextFunction } from "express";
+import multer, { FileFilterCallback, MulterError, StorageEngine } from "multer";
 import { existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -36,10 +36,12 @@ export const uploadLimits = {
 export const localFileUpload = ({
   validation = fileValidation.images,
   maxSizeMB = 5,
+  maxFiles = 5,
   folder = "general",
 }: {
   validation?: readonly string[];
   maxSizeMB?: number;
+  maxFiles?: number;
   folder?: string;
 } = {}) => {
   const storage: StorageEngine = multer.diskStorage({
@@ -85,7 +87,33 @@ export const localFileUpload = ({
     fileFilter,
     limits: {
       fileSize: maxSizeMB * 1024 * 1024,
-      files: 5,
+      // عدد الملفات في الطلب الواحد، نفس الرقم اللي المسار بيستخدمه في array()
+      files: maxFiles,
     },
   });
+};
+
+// أخطاء multer نفسها (حجم كبير، عدد أكبر من المسموح، حقل زيادة) كانت
+// بتطلع 500 برسالة داخلية. هنا بتتحول لرد واضح بالعربي/الإنجليزي زي أي خطأ
+// تحقق تاني، من غير أي تفاصيل عن السيرفر.
+export const uploadErrorHandler = (
+  error: unknown,
+  _req: Request,
+  _res: Response,
+  next: NextFunction,
+): void => {
+  if (!(error instanceof MulterError)) return next(error);
+
+  if (error.code === "LIMIT_FILE_SIZE")
+    return next(
+      new BadRequestsExceptions("Each image must be 5 MB or smaller"),
+    );
+
+  if (error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE")
+    return next(new BadRequestsExceptions("You can upload at most 3 images"));
+
+  if (error.code === "LIMIT_PART_COUNT" || error.code === "LIMIT_FIELD_COUNT")
+    return next(new BadRequestsExceptions("Too many fields in the upload"));
+
+  return next(new BadRequestsExceptions("The upload could not be processed"));
 };

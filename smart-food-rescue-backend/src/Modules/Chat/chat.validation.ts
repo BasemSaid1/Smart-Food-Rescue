@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isoInstant } from "../../Utils/dates/iso-date";
 
 const requestIdParam = z.strictObject({
   requestId: z
@@ -14,7 +15,7 @@ export const chatParamsSchema = {
 export const listChatSchema = {
   params: requestIdParam,
   query: z.object({
-    before: z.coerce.date({ error: "Invalid date" }).optional(),
+    before: isoInstant("Invalid date").optional(),
     limit: z.coerce.number().int().min(1).max(50).default(30),
   }),
 };

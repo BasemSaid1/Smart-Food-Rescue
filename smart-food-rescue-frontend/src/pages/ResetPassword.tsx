@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
-import { ErrorBox } from "../components/Spinner";
-import { LanguageToggle } from "../components/LanguageToggle";
+import { ErrorBox } from "../components/ui";
 import { useI18n } from "../lib/i18n";
+import { AuthShell } from "../components/AuthShell";
 
 export const ResetPassword = () => {
-  const { t } = useI18n();
+  const { t, lockLang } = useI18n();
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
   const [password, setPassword] = useState("");
@@ -14,6 +14,12 @@ export const ResetPassword = () => {
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // صفحة الدخول عربي دايمًا ومن غير زرار تبديل لغة
+  useEffect(() => {
+    lockLang("ar");
+    return () => lockLang(null);
+  }, [lockLang]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -39,16 +45,8 @@ export const ResetPassword = () => {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-md">
-        <div className="mb-3 flex justify-end">
-          <LanguageToggle />
-        </div>
-        <form onSubmit={submit} className="card space-y-4">
-          <h1 className="text-base font-semibold">
-            {t("Choose a new password")}
-          </h1>
-
+    <AuthShell title={t("Choose a new password")}>
+      <form onSubmit={submit} className="space-y-4">
           {!token ? (
             <ErrorBox
               message={t(
@@ -110,7 +108,7 @@ export const ResetPassword = () => {
             </>
           )}
 
-          <p className="text-center text-sm text-slate-500">
+          <p className="text-center text-sm text-ink-500">
             <Link
               to="/forgot-password"
               className="text-brand-700 hover:underline"
@@ -118,8 +116,7 @@ export const ResetPassword = () => {
               {t("Request a new link")}
             </Link>
           </p>
-        </form>
-      </div>
-    </div>
+      </form>
+    </AuthShell>
   );
 };

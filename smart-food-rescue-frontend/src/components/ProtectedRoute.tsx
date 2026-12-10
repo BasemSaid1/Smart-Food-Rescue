@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import type { Role } from "../types";
-import { Spinner } from "./Spinner";
+import { Spinner } from "./ui";
 
 export const ProtectedRoute = ({
   roles,

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import DateTimeField from "./DateTimeField";
+import { localInputToIso } from "../lib/dates";
 import type { FoodRequest } from "../types";
 
 // موعد الاستلام: الجمعية بتقترح، والمتبرع بيأكد.
@@ -25,13 +26,26 @@ export const PickupPanel = ({
   const pickup = request.pickup;
 
   const schedule = async () => {
+    // التحويل لـ ISO من مكونات الوقت المحلي، من غير انزياح توقيت
+    const iso = localInputToIso(scheduledAt);
+
+    if (!iso) {
+      setError(t("Pick a date and time"));
+      return;
+    }
+
+    if (new Date(iso).getTime() <= Date.now()) {
+      setError(t("The pickup time must be in the future"));
+      return;
+    }
+
     setBusy(true);
     setError("");
     try {
       await api(`/requests/${request._id}/schedule`, {
         method: "PATCH",
         body: {
-          scheduledAt: new Date(scheduledAt).toISOString(),
+          scheduledAt: iso,
           windowMinutes,
           ...(note.trim() ? { note: note.trim() } : {}),
         },
@@ -63,12 +77,12 @@ export const PickupPanel = ({
   if (request.status !== "Accepted") return null;
 
   return (
-    <div className="mt-3 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
-      <p className="text-sm font-medium">{t("Pickup scheduled")}</p>
+    <div className="mt-3 w-full rounded-lg border border-ink-200 bg-white px-3 py-3">
+      <p className="text-sm font-medium text-ink-800">{t("Pickup scheduled")}</p>
 
       {pickup ? (
-        <div className="mt-1 text-xs text-slate-600">
-          <p>
+        <div className="mt-1 text-xs text-ink-600">
+          <p className="font-medium text-ink-800">
             {formatDate(pickup.scheduledAt)} ·{" "}
             {t("{count} minutes window", { count: pickup.windowMinutes })}
           </p>
@@ -80,22 +94,20 @@ export const PickupPanel = ({
           </p>
         </div>
       ) : (
-        <p className="mt-1 text-xs text-slate-600">
-          {t("No pickup time yet.")}
-        </p>
+        <p className="mt-1 text-xs text-ink-600">{t("No pickup time yet.")}</p>
       )}
 
       {role === "Charity" && !pickup?.confirmedAt ? (
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <div>
-            <label className="label text-xs">{t("Pickup scheduled")}</label>
+            <label className="label">{t("Pickup time")}</label>
             <DateTimeField
               value={scheduledAt}
               onChange={(event) => setScheduledAt(event.target.value)}
             />
           </div>
           <div>
-            <label className="label text-xs">{t("Pickup window")}</label>
+            <label className="label">{t("Pickup window")}</label>
             <select
               className="input"
               value={windowMinutes}
@@ -109,7 +121,7 @@ export const PickupPanel = ({
             </select>
           </div>
           <div className="min-w-[10rem] flex-1">
-            <label className="label text-xs">{t("Note")}</label>
+            <label className="label">{t("Note")}</label>
             <input
               className="input w-full"
               maxLength={300}

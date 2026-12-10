@@ -6,7 +6,7 @@ export const LanguageToggle = ({ className = "" }: { className?: string }) => {
 
   return (
     <div
-      className={`inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-xs ${className}`}
+      className={`inline-flex items-center rounded-lg border border-ink-200 bg-white p-0.5 text-xs ${className}`}
       role="group"
       aria-label={t("Language")}
     >
@@ -17,7 +17,7 @@ export const LanguageToggle = ({ className = "" }: { className?: string }) => {
         className={`rounded-md px-2 py-1 ${
           lang === "ar"
             ? "bg-brand-600 text-white"
-            : "text-slate-600 hover:bg-slate-100"
+            : "text-ink-600 hover:bg-ink-100"
         }`}
       >
         {t("Arabic")}
@@ -29,7 +29,7 @@ export const LanguageToggle = ({ className = "" }: { className?: string }) => {
         className={`rounded-md px-2 py-1 ${
           lang === "en"
             ? "bg-brand-600 text-white"
-            : "text-slate-600 hover:bg-slate-100"
+            : "text-ink-600 hover:bg-ink-100"
         }`}
       >
         {t("English")}

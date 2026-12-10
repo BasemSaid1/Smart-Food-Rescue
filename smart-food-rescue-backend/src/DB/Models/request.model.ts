@@ -151,6 +151,9 @@ requestSchema.index({ openKey: 1 }, { unique: true, sparse: true });
 requestSchema.index({ charityId: 1, createdAt: -1 });
 requestSchema.index({ donorId: 1, createdAt: -1 });
 requestSchema.index({ "rating.stars": 1 });
+// قوايم الطلبات المتكررة: فلتر بالحالة وترتيب بالأحدث، وطلبات تبرع معين
+requestSchema.index({ status: 1, createdAt: -1 });
+requestSchema.index({ donationId: 1, status: 1 });
 // مواعيد الاستلام القادمة، لمتابعة الاستلامات المتأخرة
 requestSchema.index({ status: 1, "pickup.scheduledAt": 1 });
 

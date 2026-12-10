@@ -44,7 +44,7 @@ export default function FileField({
         {label}
       </label>
       {names && names.length > 0 ? (
-        <span className="min-w-0 flex-1 truncate text-xs text-slate-500">
+        <span className="min-w-0 flex-1 truncate text-xs text-ink-500">
           {names.join(", ")}
         </span>
       ) : null}

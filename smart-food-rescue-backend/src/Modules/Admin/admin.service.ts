@@ -23,10 +23,22 @@ import {
   AuditLogModel,
 } from "../../DB/Models/audit-log.model";
 import { writeAudit } from "../../Utils/audit/audit";
-import { summarizeCancelReasons } from "../../Utils/cancel-reasons";
+import {
+  sanitizeFreeText,
+  summarizeCancelReasons,
+} from "../../Utils/cancel-reasons";
 
 const percentage = (part: number, total: number): number =>
   total === 0 ? 0 : Math.round((part / total) * 100);
+
+// سبب الإلغاء نص حر من المستخدم، فبيتشال منه الإيميل/الرقم قبل ما يظهر
+// في أي قايمة في لوحة الإدارة
+const withCleanReasons = <T extends Record<string, unknown>>(rows: T[]): T[] =>
+  rows.map((row) =>
+    typeof row.cancellationReason === "string"
+      ? { ...row, cancellationReason: sanitizeFreeText(row.cancellationReason) }
+      : row,
+  );
 
 class AdminService {
   constructor() {}
@@ -126,7 +138,12 @@ class AdminService {
         ],
       }),
       RequestModel.countDocuments({ status: RequestStatusEnum.Cancelled }),
-      DonationModel.countDocuments({ status: DonationStatusEnum.Cancelled }),
+      // نفس فلتر قايمة التبرعات في اللوحة: التبرع المحذوف (freezedAt) مش
+      // ظاهر هناك، فمايتحسبش هنا كمان عشان الأرقام تطابق اللي الأدمن شايفه
+      DonationModel.countDocuments({
+        status: DonationStatusEnum.Cancelled,
+        freezedAt: { $exists: false },
+      }),
       CharityNeedModel.countDocuments({ isActive: true }),
       AuditLogModel.countDocuments({}),
       RequestModel.aggregate<{ avg: number; count: number }>([
@@ -148,8 +165,9 @@ class AdminService {
         },
         { $group: { _id: "$cancellationReason", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
-        // 50 نص حر كحد أقصى: التجميع على الأكواد بيحصل بعدها في الكود
-        { $limit: 50 },
+        // مفيش $limit هنا: القص قبل التصنيف كان بيخلي الأكواد النادرة تختفي
+        // والإحصائيات ماتعكسش البيانات. التصنيف والتجميع بيحصلوا على كل
+        // الأسباب، والقصر بيحصل بعد كده على الفئات النهائية بس
       ]),
       DonationModel.aggregate<{ _id: string; count: number }>([
         {
@@ -160,7 +178,6 @@ class AdminService {
         },
         { $group: { _id: "$cancellationReason", count: { $sum: 1 } } },
         { $sort: { count: -1 } },
-        { $limit: 50 },
       ]),
     ]);
 
@@ -413,7 +430,14 @@ class AdminService {
     return res.status(200).json({
       status: "success",
       message: "Donations Retrieved Successfully",
-      data: { donations, total, page, limit },
+      data: {
+        donations: withCleanReasons(
+          donations as unknown as Array<Record<string, unknown>>,
+        ),
+        total,
+        page,
+        limit,
+      },
     });
   };
 
@@ -483,10 +507,30 @@ class AdminService {
       AuditLogModel.countDocuments(filter),
     ]);
 
+    // النص الحر اللي المستخدم كتبه (سبب الإلغاء/ملاحظة) بيتعرض في اللوحة،
+    // فبيتشال منه أي إيميل أو رقم قبل العرض
+    const rows = logs.map((log) => {
+      const meta = (log as { meta?: Record<string, unknown> }).meta;
+      if (!meta || typeof meta !== "object") return log;
+
+      return {
+        ...log,
+        meta: {
+          ...meta,
+          ...(typeof meta.reason === "string" && {
+            reason: sanitizeFreeText(meta.reason),
+          }),
+          ...(typeof meta.note === "string" && {
+            note: sanitizeFreeText(meta.note),
+          }),
+        },
+      };
+    });
+
     return res.status(200).json({
       status: "success",
       message: "Audit Logs Retrieved Successfully",
-      data: { logs, total, page, limit },
+      data: { logs: rows, total, page, limit },
     });
   };
 
@@ -513,7 +557,14 @@ class AdminService {
     return res.status(200).json({
       status: "success",
       message: "Requests Retrieved Successfully",
-      data: { requests, total, page, limit },
+      data: {
+        requests: withCleanReasons(
+          requests as unknown as Array<Record<string, unknown>>,
+        ),
+        total,
+        page,
+        limit,
+      },
     });
   };
 }

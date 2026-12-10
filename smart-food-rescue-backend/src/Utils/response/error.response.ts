@@ -54,6 +54,8 @@ export class TooManyRequestsExceptions extends ApplicationExceptions {
   }
 }
 
+const GENERIC_SERVER_MESSAGE = "Something went wrong, please try again later";
+
 export const globalErrorHandler = (
   err: IError,
   req: Request,
@@ -62,8 +64,12 @@ export const globalErrorHandler = (
 ): void => {
   const statusCode = err.statusCode || 500;
   const isDev = env.MODE === "DEVELOPMENT";
+  // أخطاء السيرفر (500) ممكن يكون فيها تفاصيل داخلية: رسالة Mongoose،
+  // اسم collection، مسار ملف. المستخدم بياخد رسالة عامة، والتفاصيل بتتسجل
+  // في اللوج بس. أخطاء التحقق (4xx) رسايلها مقصودة للمستخدم.
+  const isServerError = statusCode >= 500;
 
-  if (statusCode >= 500) {
+  if (isServerError) {
     console.error(err);
   }
 
@@ -78,8 +84,10 @@ export const globalErrorHandler = (
 
   res.status(statusCode).json({
     // رسالة الخطأ بتظهر للمستخدم، فبتتبعت بلغة الواجهة
-    message: translate(body.message ?? err.message, lang),
+    message: isServerError
+      ? GENERIC_SERVER_MESSAGE
+      : translate(body.message ?? err.message, lang),
     ...(isDev && { stack: err.stack }),
-    cause: (body as { cause?: unknown }).cause,
+    ...(!isServerError && { cause: (body as { cause?: unknown }).cause }),
   });
 };

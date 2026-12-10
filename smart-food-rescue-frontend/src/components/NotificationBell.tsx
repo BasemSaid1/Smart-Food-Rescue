@@ -161,7 +161,7 @@ export const NotificationBell = () => {
         type="button"
         onClick={() => void openPanel()}
         aria-label={t("Notifications")}
-        className="relative rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm hover:bg-slate-50"
+        className="relative flex items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-2.5 py-2 text-xs font-medium text-ink-700 hover:bg-ink-100"
       >
         <span className="flex items-center gap-1.5">
           <svg
@@ -176,7 +176,7 @@ export const NotificationBell = () => {
             <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
             <path d="M13.7 21a2 2 0 0 1-3.4 0" />
           </svg>
-          <span className="hidden sm:inline">{t("Notifications")}</span>
+          <span>{t("Notifications")}</span>
           {live ? (
             <span
               className="h-1.5 w-1.5 rounded-full bg-brand-500"
@@ -185,14 +185,14 @@ export const NotificationBell = () => {
           ) : null}
         </span>
         {unread > 0 ? (
-          <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-600 px-1 text-xs font-semibold text-white">
+          <span className="absolute -end-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger-600 px-1 text-xs font-semibold text-white">
             {unread}
           </span>
         ) : null}
       </button>
 
       {open ? (
-        <div className="absolute end-0 z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+        <div className="absolute end-0 z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-ink-200 bg-white p-3 shadow-lg">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-sm font-semibold">{t("Notifications")}</span>
             <button
@@ -200,28 +200,28 @@ export const NotificationBell = () => {
               className="text-xs text-brand-700 hover:underline"
               onClick={() => void markAll()}
             >
-              Mark all read
+              {t("Mark all as read")}
             </button>
           </div>
 
           {error ? <p className="text-xs text-danger-600">{error}</p> : null}
 
           {items.length === 0 ? (
-            <p className="py-4 text-center text-sm text-slate-500">
-              Nothing yet
+            <p className="py-4 text-center text-sm text-ink-500">
+              {t("No notifications yet")}
             </p>
           ) : (
-            <ul className="max-h-80 divide-y divide-slate-100 overflow-auto">
+            <ul className="max-h-80 divide-y divide-ink-100 overflow-auto">
               {items.map((item) => (
                 <li
                   key={item._id}
                   className={`py-2 text-sm ${
-                    item.readAt ? "text-slate-500" : "text-slate-800"
+                    item.readAt ? "text-ink-500" : "text-ink-800"
                   }`}
                 >
                   <p className="font-medium">{item.title}</p>
                   <p className="text-xs">{item.body}</p>
-                  <p className="mt-1 text-[11px] text-slate-400">
+                  <p className="mt-1 text-[11px] text-ink-400">
                     {formatDateTime(item.createdAt)}
                   </p>
                 </li>

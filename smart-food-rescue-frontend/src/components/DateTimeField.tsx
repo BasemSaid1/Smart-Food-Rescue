@@ -1,5 +1,5 @@
 import { useRef, type ChangeEvent } from "react";
-import { dateLabel } from "../lib/dates";
+import { dateTimeWithWeekday } from "../lib/dates";
 import { useI18n } from "../lib/i18n";
 
 interface IDateTimeFieldProps {
@@ -7,20 +7,25 @@ interface IDateTimeFieldProps {
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
   required?: boolean;
   className?: string;
+  id?: string;
 }
 
 /**
  * حقل تاريخ ووقت بيعرض التاريخ بالعربي في الواجهة العربي.
  * المتصفح بيرسم نص input من نوع datetime-local بلغة المتصفح نفسه
  * (12/10/2026, 12:30 PM) مهما كانت لغة الصفحة، فبنخفي النص بتاعه
- * وبنحط نص منسق بإيدينا فوقه. أول ما الحقل ياخد فوكس بيرجع النص
- * الأصلي عشان المستخدم يقدر يكتب أو يفتح منتقي التاريخ عادي.
+ * وبنحط نص منسق بإيدينا فوقه، ومعاه يوم الأسبوع عشان الموعد مايتقراش غلط.
+ * أول ما الحقل ياخد فوكس بيرجع النص الأصلي عشان المستخدم يكتب أو يفتح المنتقي.
+ *
+ * القيمة اللي بتخرج من هنا "YYYY-MM-DDTHH:mm" بالتوقيت المحلي،
+ * والتحويل لـ ISO بيتم في lib/dates عبر localInputToIso (من غير انزياح).
  */
 export default function DateTimeField({
   value,
   onChange,
   required,
   className = "",
+  id,
 }: IDateTimeFieldProps) {
   const { t, lang } = useI18n();
   const ref = useRef<HTMLInputElement>(null);
@@ -41,14 +46,18 @@ export default function DateTimeField({
     <div className={`dt-field ${className}`} onClick={openPicker}>
       <input
         ref={ref}
+        id={id}
         type="datetime-local"
         className="input dt-native"
         value={value}
         onChange={onChange}
         required={required}
+        aria-label={t("Pick a date and time")}
       />
       <span className="dt-display" aria-hidden="true">
-        {value ? dateLabel(value, lang, true) : t("Pick a date and time")}
+        {value
+          ? dateTimeWithWeekday(value, lang)
+          : t("Pick a date and time")}
       </span>
       <svg
         className="dt-icon"

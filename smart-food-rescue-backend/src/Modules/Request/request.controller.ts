@@ -7,7 +7,11 @@ import {
   authorization,
 } from "../../Middlewares/authentication.middleware";
 import { RoleEnum } from "../../Utils/enums/user.enum";
-import { localFileUpload, uploadLimits } from "../../Utils/multer/local.multer";
+import {
+  localFileUpload,
+  uploadErrorHandler,
+  uploadLimits,
+} from "../../Utils/multer/local.multer";
 import {
   cleanupUploadsOnFailure,
   verifyUploadedImages,
@@ -22,8 +26,10 @@ const proofUpload = [
   localFileUpload({
     validation: uploadLimits.deliveryProof.mimetypes,
     maxSizeMB: uploadLimits.deliveryProof.maxSizeMB,
+    maxFiles: uploadLimits.deliveryProof.maxFiles,
     folder: "proofs",
   }).array("photos", uploadLimits.deliveryProof.maxFiles),
+  uploadErrorHandler,
   verifyUploadedImages,
 ];
 

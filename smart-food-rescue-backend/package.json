@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node ./dist/index.js",
     "create-admin": "npm run build && node ./dist/create-admin.js",
-    "test": "npm run build && node --test --test-concurrency=1 \"dist/tests/*.test.js\"",
+    "test": "npm run build && node -r ./dist/tests/test-env.js --test --test-force-exit --test-concurrency=1 \"dist/tests/*.test.js\"",
     "eval": "npm run build && node dist/eval/evaluate.js"
   },
   "keywords": [],

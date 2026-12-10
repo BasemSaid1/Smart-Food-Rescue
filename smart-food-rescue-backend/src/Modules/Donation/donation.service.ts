@@ -40,7 +40,11 @@ import {
 } from "../../DB/Models/audit-log.model";
 import { writeAudit } from "../../Utils/audit/audit";
 
-const creatorFields = "firstName lastName organizationName address phone role";
+// بيانات المتبرع اللي بتظهر لأي مستخدم مسجل مع التبرع: الاسم والجهة والدور
+// بس. التليفون والعنوان مش محتاجين لحد في القايمة أو التفاصيل، وكانوا
+// بيتعرضوا لأي حساب مسجل مع كل تبرع. الجمعية بتاخد بيانات التواصل من الطلب
+// نفسه بعد ما تبعت طلب استلام.
+const creatorFields = "firstName lastName organizationName role";
 
 // التبرعات اللي فات معادها تتقفل تلقائيًا
 export const expireOldDonations = async (): Promise<void> => {

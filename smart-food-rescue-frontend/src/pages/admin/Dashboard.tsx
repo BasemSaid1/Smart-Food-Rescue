@@ -16,7 +16,7 @@ import type {
   MonthlyPoint,
   StatsOverview,
 } from "../../types";
-import { ErrorBox, Spinner } from "../../components/Spinner";
+import { ErrorBox, PageHeader, SectionCard, Spinner } from "../../components/ui";
 import { useI18n } from "../../lib/i18n";
 import { monthNames } from "../../lib/dates";
 
@@ -41,14 +41,29 @@ const StatCard = ({
   value: string | number;
   hint?: string;
 }) => (
-  <div className="card">
-    <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-    <p className="mt-1 text-2xl font-semibold">{value}</p>
-    {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
+  <div className="rounded-xl border border-ink-200 bg-white px-4 py-3">
+    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-400">
+      {label}
+    </p>
+    <p className="mt-1 text-xl font-semibold text-ink-900">{value}</p>
+    {hint ? <p className="mt-0.5 text-xs text-ink-500">{hint}</p> : null}
   </div>
 );
 
-const EN_KEYS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const EN_KEYS = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "may",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "oct",
+  "nov",
+  "dec",
+];
 
 // الشهر جاي "2026-11" أو "Nov"، بنعرضه بلغة الواجهة
 const monthLabel = (key: string, lang: "en" | "ar"): string => {
@@ -89,169 +104,183 @@ export const AdminDashboard = () => {
   if (error) return <ErrorBox message={error} />;
   if (!overview) return null;
 
+  const maxReason = Math.max(1, ...reasons.map((row) => row.count));
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">{t("Platform impact")}</h1>
-        <p className="text-sm text-slate-500">
-          {t("Food rescued, requests matched and who is active.")}
+    <div className="space-y-5">
+      <PageHeader
+        title={t("Platform impact")}
+        description={t("Food rescued, requests matched and who is active.")}
+      />
+
+      <SectionCard title={t("Food rescued")}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label={t("Kg rescued")}
+            value={formatNumber(overview.kgRescued)}
+            hint={t("about {count} meals", {
+              count: formatNumber(overview.mealsRescued),
+            })}
+          />
+          <StatCard
+            label={t("Completed donations")}
+            value={formatNumber(overview.completedDonations)}
+            hint={t("{count} created", {
+              count: formatNumber(overview.totalDonations),
+            })}
+          />
+          <StatCard
+            label={t("Active donations")}
+            value={formatNumber(overview.activeDonations)}
+            hint={t("available for matching now")}
+          />
+          <StatCard
+            label={t("Avg kg / donation")}
+            value={overview.avgKgPerDonation}
+            hint={t("completed only")}
+          />
+        </div>
+      </SectionCard>
+
+      <SectionCard title={t("Delivery")}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <StatCard
+            label={t("Match rate")}
+            value={`${overview.matchRate}%`}
+            hint={t("{delivered} of {total} requests delivered", {
+              delivered: formatNumber(overview.deliveredRequests),
+              total: formatNumber(overview.totalRequests),
+            })}
+          />
+          <StatCard
+            label={t("Pending requests")}
+            value={formatNumber(overview.pendingRequests)}
+            hint={t("{count} total", {
+              count: formatNumber(overview.totalRequests),
+            })}
+          />
+          <StatCard
+            label={t("Scheduled pickups")}
+            value={formatNumber(overview.scheduledPickups ?? 0)}
+            hint={t("agreed pickup times not collected yet")}
+          />
+          <StatCard
+            label={t("Overdue pickups")}
+            value={formatNumber(overview.overduePickups ?? 0)}
+            hint={t("pickup time passed, food not collected")}
+          />
+          <StatCard
+            label={t("Delivered without proof")}
+            value={formatNumber(overview.proofMissing ?? 0)}
+            hint={t("delivered requests with no proof photo")}
+          />
+          <StatCard
+            label={t("Cancellations")}
+            value={formatNumber(
+              (overview.cancelledRequests ?? 0) +
+                (overview.cancelledDonations ?? 0),
+            )}
+            hint={t("{requests} requests and {donations} donations", {
+              requests: formatNumber(overview.cancelledRequests ?? 0),
+              donations: formatNumber(overview.cancelledDonations ?? 0),
+            })}
+          />
+        </div>
+      </SectionCard>
+
+      <SectionCard title={t("Community")}>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label={t("Donors")}
+            value={formatNumber(overview.totalDonors)}
+          />
+          <StatCard
+            label={t("Charities")}
+            value={formatNumber(overview.totalCharities)}
+            hint={t("{count} waiting for approval", {
+              count: formatNumber(overview.pendingCharities),
+            })}
+          />
+          <StatCard
+            label={t("Need profiles")}
+            value={formatNumber(overview.needProfiles ?? 0)}
+            hint={t("charities with an active need profile")}
+          />
+          <StatCard
+            label={t("Average rating")}
+            value={overview.avgRating ? overview.avgRating.toFixed(1) : "-"}
+            hint={t("{count} rated deliveries", {
+              count: formatNumber(overview.ratedDeliveries ?? 0),
+            })}
+          />
+        </div>
+
+        <p className="mt-3 text-xs text-ink-500">
+          {t("{count} audit events recorded", {
+            count: formatNumber(overview.auditEvents ?? 0),
+          })}
         </p>
-      </div>
+      </SectionCard>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label={t("Kg rescued")}
-          value={formatNumber(overview.kgRescued)}
-          hint={t("about {count} meals", {
-            count: formatNumber(overview.mealsRescued),
-          })}
-        />
-        <StatCard
-          label={t("Completed donations")}
-          value={formatNumber(overview.completedDonations)}
-          hint={t("{count} created", {
-            count: formatNumber(overview.totalDonations),
-          })}
-        />
-        <StatCard
-          label={t("Match rate")}
-          value={`${overview.matchRate}%`}
-          hint={t("{delivered} of {total} requests delivered", {
-            delivered: formatNumber(overview.deliveredRequests),
-            total: formatNumber(overview.totalRequests),
-          })}
-        />
-        <StatCard
-          label={t("Pending requests")}
-          value={formatNumber(overview.pendingRequests)}
-          hint={t("{count} total", {
-            count: formatNumber(overview.totalRequests),
-          })}
-        />
-      </div>
+      <div className="grid gap-5 lg:grid-cols-2">
+        {stages.length > 0 ? (
+          <SectionCard title={t("Delivery stages")}>
+            <ul className="space-y-2">
+              {stages.map((stage) => (
+                <li
+                  key={stage.status}
+                  className="flex items-center justify-between gap-3 rounded-lg bg-ink-50 px-3 py-2 text-sm"
+                >
+                  <span className="text-ink-700">{t(stage.status)}</span>
+                  <strong className="text-ink-900">
+                    {formatNumber(stage.count)}
+                  </strong>
+                </li>
+              ))}
+            </ul>
+          </SectionCard>
+        ) : null}
 
-      {/* أرقام التوصيل الجديدة: مواعيد، متأخرات، إثبات استلام ناقص، إلغاءات */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label={t("Scheduled pickups")}
-          value={formatNumber(overview.scheduledPickups ?? 0)}
-          hint={t("agreed pickup times not collected yet")}
-        />
-        <StatCard
-          label={t("Overdue pickups")}
-          value={formatNumber(overview.overduePickups ?? 0)}
-          hint={t("pickup time passed, food not collected")}
-        />
-        <StatCard
-          label={t("Delivered without proof")}
-          value={formatNumber(overview.proofMissing ?? 0)}
-          hint={t("delivered requests with no proof photo")}
-        />
-        <StatCard
-          label={t("Cancellations")}
-          value={formatNumber(
-            (overview.cancelledRequests ?? 0) +
-              (overview.cancelledDonations ?? 0),
-          )}
-          hint={t("{requests} requests and {donations} donations", {
-            requests: formatNumber(overview.cancelledRequests ?? 0),
-            donations: formatNumber(overview.cancelledDonations ?? 0),
-          })}
-        />
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label={t("Need profiles")}
-          value={formatNumber(overview.needProfiles ?? 0)}
-          hint={t("charities with an active need profile")}
-        />
-        <StatCard
-          label={t("Audit events")}
-          value={formatNumber(overview.auditEvents ?? 0)}
-          hint={t("recorded sensitive actions")}
-        />
-        <StatCard
-          label={t("Average rating")}
-          value={overview.avgRating ? overview.avgRating.toFixed(1) : "-"}
-          hint={t("{count} rated deliveries", {
-            count: formatNumber(overview.ratedDeliveries ?? 0),
-          })}
-        />
-        <StatCard
-          label={t("Active donations")}
-          value={formatNumber(overview.activeDonations)}
-          hint={t("available for matching now")}
-        />
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard
-          label={t("Donors")}
-          value={formatNumber(overview.totalDonors)}
-        />
-        <StatCard
-          label={t("Charities")}
-          value={formatNumber(overview.totalCharities)}
-          hint={t("{count} waiting for approval", {
-            count: formatNumber(overview.pendingCharities),
-          })}
-        />
-        <StatCard
-          label={t("Avg kg / donation")}
-          value={overview.avgKgPerDonation}
-          hint={t("completed only")}
-        />
-      </div>
-
-      {/* توزيع الطلبات على مراحل التتبع */}
-      {stages.length > 0 ? (
-        <div className="card">
-          <p className="mb-3 font-medium">{t("Delivery stages")}</p>
-          <div className="flex flex-wrap gap-2">
-            {stages.map((stage) => (
-              <span
-                key={stage.status}
-                className="rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700"
-              >
-                {t(stage.status)}: <strong>{formatNumber(stage.count)}</strong>
-              </span>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {/* أكثر أسباب الإلغاء تكرارا */}
-      {reasons.length > 0 ? (
-        <div className="card">
-          <p className="mb-3 font-medium">{t("Top cancellation reasons")}</p>
-          <ul className="space-y-2 text-sm">
-            {reasons.map((row) => (
-              <li
-                key={row.code ?? row.reason}
-                className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate">
-                    {t(reasonLabel[row.code] ?? "Other reasons")}
-                  </span>
-                  {row.code === "OTHER" && row.sample ? (
-                    <span className="mt-0.5 block truncate text-xs text-slate-500">
-                      &quot;{row.sample}&quot;
+        <SectionCard title={t("Top cancellation reasons")}>
+          {reasons.length === 0 ? (
+            <p className="text-sm text-ink-500">
+              {t("No cancellations recorded yet.")}
+            </p>
+          ) : (
+            <ul className="space-y-2.5">
+              {reasons.map((row) => (
+                <li key={row.code ?? row.reason}>
+                  <div className="flex items-start justify-between gap-3 text-sm">
+                    <span className="min-w-0 text-ink-700">
+                      {t(reasonLabel[row.code] ?? "Other reasons")}
+                      {row.code === "OTHER" && row.sample ? (
+                        <span className="mt-0.5 block truncate text-xs text-ink-500">
+                          &quot;{row.sample}&quot;
+                        </span>
+                      ) : null}
                     </span>
-                  ) : null}
-                </span>
-                <strong className="shrink-0">{formatNumber(row.count)}</strong>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+                    <strong className="shrink-0 text-ink-900">
+                      {formatNumber(row.count)}
+                    </strong>
+                  </div>
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-ink-100">
+                    <div
+                      className="h-full rounded-full bg-brand-600"
+                      style={{
+                        width: `${Math.round((row.count / maxReason) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+      </div>
 
-      <div className="card">
-        <p className="mb-4 font-medium">{t("Kg rescued per month")}</p>
+      <SectionCard title={t("Kg rescued per month")}>
         {monthly.length === 0 ? (
-          <p className="py-10 text-center text-sm text-slate-500">
+          <p className="py-10 text-center text-sm text-ink-500">
             {t("No completed donations yet.")}
           </p>
         ) : (
@@ -271,7 +300,7 @@ export const AdminDashboard = () => {
             </ResponsiveContainer>
           </div>
         )}
-      </div>
+      </SectionCard>
     </div>
   );
 };

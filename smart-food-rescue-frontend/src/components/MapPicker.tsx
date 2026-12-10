@@ -178,12 +178,12 @@ export const MapPicker = ({
       </div>
 
       {results.length > 0 ? (
-        <ul className="max-h-40 overflow-auto rounded-lg border border-slate-200 bg-white text-sm">
+        <ul className="max-h-40 overflow-auto rounded-lg border border-ink-200 bg-white text-sm">
           {results.map((result) => (
             <li key={`${result.lat}-${result.lon}`}>
               <button
                 type="button"
-                className="w-full px-3 py-2 text-start hover:bg-slate-50"
+                className="w-full px-3 py-2 text-start hover:bg-ink-50"
                 onClick={() => {
                   pick(Number(result.lat), Number(result.lon), result.display_name);
                   setResults([]);
@@ -197,7 +197,7 @@ export const MapPicker = ({
         </ul>
       ) : null}
 
-      <div className="h-56 overflow-hidden rounded-lg border border-slate-200 sm:h-64">
+      <div className="h-56 overflow-hidden rounded-lg border border-ink-200 sm:h-64">
         <MapContainer
           center={center}
           zoom={12}
@@ -225,14 +225,14 @@ export const MapPicker = ({
         </MapContainer>
       </div>
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-ink-500">
         {hint ??
           t(
             "Tap the map or drag the pin to the exact spot. The pin is what gets saved.",
           )}
       </p>
 
-      <p className="text-xs text-slate-400">
+      <p className="text-xs text-ink-400">
         Lat {safeLat.toFixed(5)}, Lng {safeLng.toFixed(5)}
       </p>
 

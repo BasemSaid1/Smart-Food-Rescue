@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
-import { ErrorBox, Spinner } from "../../components/Spinner";
+import { ErrorBox, PageHeader, SectionCard, Spinner, SuccessBox } from "../../components/ui";
 import { CATEGORIES, type CharityNeed, type FoodCategory } from "../../types";
 
 // بروفايل احتياج الجمعية: بيدخل في المطابقة الذكية مع المسافة والسعة
@@ -82,24 +82,18 @@ export const NeedProfile = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold">{t("Need Profile")}</h1>
-        <p className="text-sm text-slate-500">
-          {t(
-            "Tell us what your charity needs. The smart matching reads this with distance and capacity.",
-          )}
-        </p>
-      </div>
+      <PageHeader
+        title={t("Need Profile")}
+        description={t(
+          "Tell us what your charity needs. The smart matching reads this with distance and capacity.",
+        )}
+      />
 
       {error ? <ErrorBox message={error} /> : null}
-      {saved ? (
-        <div className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
-          {saved}
-        </div>
-      ) : null}
+      {saved ? <SuccessBox message={saved} /> : null}
 
       {need ? (
-        <div className="card space-y-5">
+        <SectionCard className="space-y-5">
           <div>
             <p className="label">{t("Food types you need")}</p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -115,7 +109,7 @@ export const NeedProfile = () => {
                     className={`rounded-full px-3 py-1 text-xs font-medium ${
                       active
                         ? "bg-brand-600 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        : "bg-ink-100 text-ink-600 hover:bg-ink-200"
                     }`}
                   >
                     {t(category)}
@@ -172,7 +166,7 @@ export const NeedProfile = () => {
               onChange={(event) => setAreas(event.target.value)}
               placeholder={t("Cairo, Giza")}
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-ink-500">
               {t("Separate areas with a comma.")}
             </p>
           </div>
@@ -210,14 +204,14 @@ export const NeedProfile = () => {
               {saving ? t("Saving...") : t("Save")}
             </button>
             {need.targetKgPerWeek ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-ink-500">
                 {t("{count} kg per week", {
                   count: formatNumber(need.targetKgPerWeek),
                 })}
               </p>
             ) : null}
           </div>
-        </div>
+        </SectionCard>
       ) : null}
     </div>
   );

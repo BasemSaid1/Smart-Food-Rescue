@@ -39,7 +39,7 @@ export const EmailVerifyBanner = () => {
       setStep("sent");
       setMessage(
         response.data.sent
-          ? `We sent a 6-digit code to ${user.email}.`
+          ? t("We sent a 6-digit code to {email}.", { email: user.email })
           : t(
               "We could not send the code right now. Please try again in a moment.",
             ),
@@ -73,7 +73,7 @@ export const EmailVerifyBanner = () => {
   };
 
   return (
-    <div className="mb-5 rounded-lg border border-warn-100 bg-warn-50 px-4 py-3 text-sm text-warn-700">
+    <div className="mb-5 rounded-xl border border-warn-100 bg-warn-50 px-4 py-3 text-sm text-warn-700">
       <p className="font-medium">{t("Your email is not verified yet")}</p>
       <p className="mt-1 text-xs">
         {t(
@@ -97,7 +97,7 @@ export const EmailVerifyBanner = () => {
       {step === "sent" ? (
         <form onSubmit={verify} className="mt-2 flex flex-wrap items-end gap-2">
           <div>
-            <label className="label text-xs">6-digit code</label>
+            <label className="label">{t("6-digit code")}</label>
             <input
               className="input w-32 tracking-widest"
               inputMode="numeric"
@@ -122,7 +122,7 @@ export const EmailVerifyBanner = () => {
             disabled={busy}
             onClick={() => void sendCode()}
           >
-            Resend
+            {t("Send a new code")}
           </button>
         </form>
       ) : null}
