@@ -3,9 +3,12 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { errorMessage } from "../lib/api";
 import { ErrorBox } from "../components/Spinner";
+import { LanguageToggle } from "../components/LanguageToggle";
+import { useI18n } from "../lib/i18n";
 
 export const Login = () => {
   const { login, sessionExpired } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -38,24 +41,27 @@ export const Login = () => {
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center gap-3">
           <img src="/leaf.svg" alt="" className="h-9 w-9" />
-          <div>
-            <h1 className="text-lg font-semibold">Smart Food Rescue</h1>
+          <div className="min-w-0">
+            <h1 className="text-lg font-semibold">{t("Smart Food Rescue")}</h1>
             <p className="text-sm text-slate-500">
-              Rescue surplus food, feed people
+              {t("Rescue surplus food, feed people")}
             </p>
           </div>
+          <LanguageToggle className="ms-auto" />
         </div>
 
         <form onSubmit={submit} className="card space-y-4">
-          <h2 className="text-base font-semibold">Sign in</h2>
+          <h2 className="text-base font-semibold">{t("Sign in")}</h2>
           {error ? <ErrorBox message={error} /> : null}
           {!error && sessionExpired ? (
-            <ErrorBox message="Your session expired, please sign in again" />
+            <ErrorBox
+              message={t("Your session expired, please sign in again")}
+            />
           ) : null}
 
           <div>
             <label className="label" htmlFor="email">
-              Email
+              {t("Email")}
             </label>
             <input
               id="email"
@@ -69,7 +75,7 @@ export const Login = () => {
 
           <div>
             <label className="label" htmlFor="password">
-              Password
+              {t("Password")}
             </label>
             <input
               id="password"
@@ -81,23 +87,23 @@ export const Login = () => {
             />
           </div>
 
-          <div className="text-right text-sm">
+          <div className="text-end text-sm">
             <Link
               to="/forgot-password"
               className="text-brand-700 hover:underline"
             >
-              Forgot your password?
+              {t("Forgot your password?")}
             </Link>
           </div>
 
           <button className="btn-primary w-full" disabled={loading}>
-            {loading ? "Signing in..." : "Sign in"}
+            {loading ? t("Signing in...") : t("Sign in")}
           </button>
 
           <p className="text-center text-sm text-slate-500">
-            New here?{" "}
+            {t("New here?")}{" "}
             <Link to="/signup" className="text-brand-700 hover:underline">
-              Create an account
+              {t("Create an account")}
             </Link>
           </p>
         </form>

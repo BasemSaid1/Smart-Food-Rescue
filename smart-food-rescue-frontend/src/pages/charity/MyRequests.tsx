@@ -3,7 +3,12 @@ import { api, errorMessage } from "../../lib/api";
 import type { Donation, FoodRequest } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
-import { formatDateTime, distanceLabel } from "../../lib/format";
+import { distanceLabel } from "../../lib/format";
+import { TrackingTimeline } from "../../components/TrackingTimeline";
+import { PickupPanel } from "../../components/PickupPanel";
+import { ProofUpload } from "../../components/ProofUpload";
+import { CancelDialog } from "../../components/CancelDialog";
+import { useI18n } from "../../lib/i18n";
 
 export const MyRequests = () => {
   const [requests, setRequests] = useState<FoodRequest[]>([]);
@@ -12,6 +17,9 @@ export const MyRequests = () => {
   // كود الاستلام اللي الجمعية بتكتبه لكل طلب
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState("");
+  // الطلب اللي بيتلغي دلوقتي: بنفتح نافذة السبب
+  const [cancelling, setCancelling] = useState<string>("");
+  const { t } = useI18n();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,9 +62,9 @@ export const MyRequests = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold">My requests</h1>
+        <h1 className="text-xl font-semibold">{t("My Requests")}</h1>
         <p className="text-sm text-slate-500">
-          Follow each pickup from request to delivery.
+          {t("Follow each pickup from request to delivery.")}
         </p>
       </div>
 
@@ -65,8 +73,8 @@ export const MyRequests = () => {
 
       {!loading && requests.length === 0 ? (
         <EmptyState
-          title="No requests yet"
-          hint="Browse available food and send your first request."
+          title={t("No requests yet")}
+          hint={t("Browse available food and send your first request.")}
         />
       ) : null}
 
@@ -95,30 +103,45 @@ export const MyRequests = () => {
                 <StatusBadge status={request.status} />
               </div>
 
-              <ol className="mt-4 flex flex-wrap gap-2 text-xs">
-                {request.timeline.map((entry, index) => (
-                  <li
-                    key={`${entry.status}-${index}`}
-                    className="rounded-full bg-slate-100 px-2 py-1 text-slate-600"
-                  >
-                    {entry.status} - {formatDateTime(entry.at)}
-                  </li>
-                ))}
-              </ol>
+              {request.tracking ? (
+                <TrackingTimeline tracking={request.tracking} />
+              ) : (
+                <ol className="mt-4 flex flex-wrap gap-2 text-xs">
+                  {request.timeline.map((entry, index) => (
+                    <li
+                      key={`${entry.status}-${index}`}
+                      className="rounded-full bg-slate-100 px-2 py-1 text-slate-600"
+                    >
+                      {t(entry.status)}
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+              <PickupPanel
+                request={request}
+                role="Charity"
+                onChanged={load}
+              />
+
+              <ProofUpload request={request} onChanged={load} />
 
               <div className="mt-4 flex flex-wrap gap-2">
                 {request.status === "Accepted" ? (
                   <div className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
                     <p className="text-sm font-medium">
-                      Confirm the pickup with the donor's code
+                      {t("Confirm the pickup with the donor's code")}
                     </p>
                     <p className="text-xs text-slate-500">
-                      The donor shows a 4-digit code at collection. Typing it
-                      here proves the food was handed over.
+                      {t(
+                        "The donor shows a 4-digit code at collection. Typing it here proves the food was handed over.",
+                      )}
                     </p>
                     <div className="mt-2 flex flex-wrap items-end gap-2">
                       <div>
-                        <label className="label text-xs">Pickup code</label>
+                        <label className="label text-xs">
+                          {t("Pickup code")}
+                        </label>
                         <input
                           className="input w-28 text-center tracking-[0.3em]"
                           inputMode="numeric"
@@ -149,8 +172,8 @@ export const MyRequests = () => {
                         }
                       >
                         {busyId === request._id
-                          ? "Checking..."
-                          : "Confirm pickup"}
+                          ? t("Checking...")
+                          : t("confirmPickup")}
                       </button>
                     </div>
                   </div>
@@ -160,15 +183,15 @@ export const MyRequests = () => {
                     className="btn-primary"
                     onClick={() => void act(request._id, "deliver")}
                   >
-                    Mark delivered
+                    {t("Mark delivered")}
                   </button>
                 ) : null}
                 {request.status === "Pending" || request.status === "Accepted" ? (
                   <button
                     className="btn-ghost"
-                    onClick={() => void act(request._id, "cancel")}
+                    onClick={() => setCancelling(request._id)}
                   >
-                    Cancel
+                    {t("Cancel request")}
                   </button>
                 ) : null}
               </div>
@@ -176,6 +199,18 @@ export const MyRequests = () => {
           );
         })}
       </div>
+
+      {cancelling ? (
+        <CancelDialog
+          busy={busyId === cancelling}
+          onCancel={() => setCancelling("")}
+          onConfirm={(reason) => {
+            const target = cancelling;
+            setCancelling("");
+            void act(target, "cancel", { reason });
+          }}
+        />
+      ) : null}
     </div>
   );
 };

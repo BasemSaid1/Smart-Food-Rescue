@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { API_BASE, api, errorMessage } from "../lib/api";
 import type { Notification } from "../types";
 import { formatDateTime } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 
 // لو البث المباشر شغال، السؤال الدوري بيبقى شبكة أمان بس (كل دقيقة ونص).
 // لو الاتصال قفل، بنرجع للسؤال العادي كل 20 ثانية مع تهدئة تدريجية.
@@ -10,6 +11,7 @@ const LIVE_POLL_MS = 90000;
 const MAX_POLL_MS = 120000;
 
 export const NotificationBell = () => {
+  const { t } = useI18n();
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notification[]>([]);
@@ -158,7 +160,7 @@ export const NotificationBell = () => {
       <button
         type="button"
         onClick={() => void openPanel()}
-        aria-label="Notifications"
+        aria-label={t("Notifications")}
         className="relative rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm hover:bg-slate-50"
       >
         <span className="flex items-center gap-1.5">
@@ -174,11 +176,11 @@ export const NotificationBell = () => {
             <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
             <path d="M13.7 21a2 2 0 0 1-3.4 0" />
           </svg>
-          <span className="hidden sm:inline">Notifications</span>
+          <span className="hidden sm:inline">{t("Notifications")}</span>
           {live ? (
             <span
               className="h-1.5 w-1.5 rounded-full bg-emerald-500"
-              title="Live: new notifications arrive instantly"
+              title={t("Live: new notifications arrive instantly")}
             />
           ) : null}
         </span>
@@ -190,9 +192,9 @@ export const NotificationBell = () => {
       </button>
 
       {open ? (
-        <div className="absolute right-0 z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+        <div className="absolute end-0 z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm font-semibold">Notifications</span>
+            <span className="text-sm font-semibold">{t("Notifications")}</span>
             <button
               type="button"
               className="text-xs text-brand-700 hover:underline"

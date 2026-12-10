@@ -175,3 +175,46 @@ onEvent(
     });
   },
 );
+
+onEvent(
+  "pickupScheduled",
+  async (data: {
+    to: Types.ObjectId;
+    sender: IActor;
+    donationId: Types.ObjectId;
+    requestId: Types.ObjectId;
+    title: string;
+    scheduledAt: Date;
+  }) => {
+    await sendNotification({
+      userId: data.to,
+      senderId: data.sender._id,
+      type: NotificationTypeEnum.PICKUP_SCHEDULED,
+      title: "Pickup time proposed",
+      body: `${fullName(data.sender)} proposed ${data.scheduledAt.toISOString()} to collect "${data.title}"`,
+      donationId: data.donationId,
+      requestId: data.requestId,
+    });
+  },
+);
+
+onEvent(
+  "pickupConfirmed",
+  async (data: {
+    to: Types.ObjectId;
+    sender: IActor;
+    donationId: Types.ObjectId;
+    requestId: Types.ObjectId;
+    title: string;
+  }) => {
+    await sendNotification({
+      userId: data.to,
+      senderId: data.sender._id,
+      type: NotificationTypeEnum.PICKUP_CONFIRMED,
+      title: "Pickup time confirmed",
+      body: `${fullName(data.sender)} confirmed the pickup time for "${data.title}"`,
+      donationId: data.donationId,
+      requestId: data.requestId,
+    });
+  },
+);

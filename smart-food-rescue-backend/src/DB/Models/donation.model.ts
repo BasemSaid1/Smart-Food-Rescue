@@ -29,6 +29,9 @@ export interface IDonation {
   acceptedBy?: Types.ObjectId;
   completedAt?: Date;
   freezedAt?: Date;
+  // إلغاء التبرع من المتبرع مع السبب (بيظهر في سجل الإدارة)
+  cancelledAt?: Date;
+  cancellationReason?: string;
   createdAt: Date;
   updatedAt?: Date;
 }
@@ -90,6 +93,8 @@ export const donationSchema = new Schema<IDonation>(
     acceptedBy: { type: Schema.Types.ObjectId, ref: "User" },
     completedAt: Date,
     freezedAt: Date,
+    cancelledAt: Date,
+    cancellationReason: { type: String, trim: true, maxlength: 300 },
   },
   {
     timestamps: true,

@@ -5,8 +5,10 @@ import { useAuth } from "../../lib/auth";
 import type { Donation } from "../../types";
 import { DonationsMap } from "../../components/DonationsMap";
 import { ErrorBox, Spinner } from "../../components/Spinner";
+import { useI18n } from "../../lib/i18n";
 
 export const CharityMap = () => {
+  const { t } = useI18n();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [donations, setDonations] = useState<Donation[]>([]);
@@ -30,9 +32,9 @@ export const CharityMap = () => {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Food near you</h1>
+        <h1 className="text-xl font-semibold">{t("Food near you")}</h1>
         <p className="text-sm text-slate-500">
-          Tap a pin to open the donation.
+          {t("Tap a pin to open the donation.")}
         </p>
       </div>
 
@@ -47,7 +49,7 @@ export const CharityMap = () => {
             self: {
               lat: user.location.lat,
               lng: user.location.lng,
-              label: "Your charity",
+              label: t("Your charity"),
             },
           })}
           onSelect={(donation) => navigate(`/charity/donations/${donation._id}`)}

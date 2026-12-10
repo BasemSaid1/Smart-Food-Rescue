@@ -8,6 +8,7 @@ import {
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { useI18n } from "../lib/i18n";
 
 const pin = L.divIcon({
   className: "",
@@ -56,6 +57,7 @@ export const MapPicker = ({
   onChange: (lat: number, lng: number, label?: string) => void;
   hint?: string;
 }) => {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -82,10 +84,10 @@ export const MapPicker = ({
       );
       const data = (await response.json()) as SearchResult[];
       setResults(data);
-      if (data.length === 0) setNote("No place matched that search.");
+      if (data.length === 0) setNote(t("No place matched that search."));
     } catch {
       setResults([]);
-      setNote("Search is not available right now, pick the spot on the map.");
+      setNote(t("Search is not available right now, pick the spot on the map."));
     } finally {
       setSearching(false);
     }
@@ -117,7 +119,7 @@ export const MapPicker = ({
     setNote("");
 
     if (!navigator.geolocation) {
-      setNote("This browser cannot read your location, pick the spot instead.");
+      setNote(t("This browser cannot read your location, pick the spot instead."));
       return;
     }
 
@@ -131,7 +133,9 @@ export const MapPicker = ({
       () => {
         setLocating(false);
         setNote(
-          "Could not read your location. Allow location access or pick the spot on the map.",
+          t(
+            "Could not read your location. Allow location access or pick the spot on the map.",
+          ),
         );
       },
       { enableHighAccuracy: true, timeout: 8000 },
@@ -143,7 +147,7 @@ export const MapPicker = ({
       <div className="flex flex-col gap-2 sm:flex-row">
         <input
           className="input"
-          placeholder="Search a place (e.g. Nasr City, Cairo)"
+          placeholder={t("Search a place (e.g. Nasr City, Cairo)")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -160,7 +164,7 @@ export const MapPicker = ({
             onClick={() => void search()}
             disabled={searching}
           >
-            {searching ? "Searching..." : "Search"}
+            {searching ? t("Searching...") : t("Search")}
           </button>
           <button
             type="button"
@@ -168,7 +172,7 @@ export const MapPicker = ({
             onClick={useMyLocation}
             disabled={locating}
           >
-            {locating ? "Locating..." : "Use my location"}
+            {locating ? t("Locating...") : t("Use my location")}
           </button>
         </div>
       </div>
@@ -179,7 +183,7 @@ export const MapPicker = ({
             <li key={`${result.lat}-${result.lon}`}>
               <button
                 type="button"
-                className="w-full px-3 py-2 text-left hover:bg-slate-50"
+                className="w-full px-3 py-2 text-start hover:bg-slate-50"
                 onClick={() => {
                   pick(Number(result.lat), Number(result.lon), result.display_name);
                   setResults([]);
@@ -218,7 +222,9 @@ export const MapPicker = ({
 
       <p className="text-xs text-slate-500">
         {hint ??
-          "Tap the map or drag the pin to the exact spot. The pin is what gets saved."}
+          t(
+            "Tap the map or drag the pin to the exact spot. The pin is what gets saved.",
+          )}
       </p>
 
       <p className="text-xs text-slate-400">

@@ -51,6 +51,14 @@ router.patch(
   donationService.updateDonation,
 );
 
+// إلغاء التبرع مع سبب، والتبرع بيفضل ظاهر في تبرعاتي بحالة Cancelled
+router.patch(
+  "/:donationId/cancel",
+  authorization(RoleEnum.Donor),
+  validation(validators.cancelDonationSchema),
+  donationService.cancelDonation,
+);
+
 router.delete(
   "/:donationId",
   authorization(RoleEnum.Donor),

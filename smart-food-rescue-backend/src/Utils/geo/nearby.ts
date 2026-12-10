@@ -26,6 +26,8 @@ export interface IDonationCandidate {
   availableFrom: Date;
   expiresAt: Date;
   status: DonationStatusEnum;
+  // صاحب التبرع، عشان سجل الالتزام بتاعه يدخل في الترتيب
+  createdBy: Types.ObjectId;
   geoDistanceMeters?: number;
 }
 
@@ -94,6 +96,23 @@ export const findDonationCandidates = async ({
         },
       },
       { $limit: limit },
+      {
+        $project: {
+          title: 1,
+          description: 1,
+          category: 1,
+          quantityKg: 1,
+          pickupAddress: 1,
+          location: 1,
+          preparedAt: 1,
+          storageType: 1,
+          availableFrom: 1,
+          expiresAt: 1,
+          status: 1,
+          createdBy: 1,
+          geoDistanceMeters: 1,
+        },
+      },
     ])) as unknown as IDonationCandidate[];
 
   let radius = radiusKm;

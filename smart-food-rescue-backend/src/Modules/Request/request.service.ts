@@ -2,11 +2,13 @@ import { Request, Response } from "express";
 import { randomInt } from "node:crypto";
 import { parsePagination } from "../../Utils/pagination";
 import {
+  ICancelRequestDTO,
   ICreateRequestDTO,
   IPickupRequestDTO,
   IRateRequestDTO,
   IRejectRequestDTO,
   IRequestIdParamsDTO,
+  ISchedulePickupDTO,
 } from "./request.dto";
 import {
   BadRequestsExceptions,
@@ -14,7 +16,10 @@ import {
   ForbiddenExceptions,
   NotFoundExceptions,
 } from "../../Utils/response/error.response";
-import { RequestModel } from "../../DB/Models/request.model";
+import {
+  HRequestDocument,
+  RequestModel,
+} from "../../DB/Models/request.model";
 import { DonationModel } from "../../DB/Models/donation.model";
 import {
   DonationStatusEnum,
@@ -25,6 +30,12 @@ import { evaluateEligibility } from "../../Utils/ai/eligibility";
 import { distanceInKm } from "../../Utils/geo/distance";
 import { notificationEvents } from "../../Utils/events/notification.events";
 import { Types } from "mongoose";
+import { buildTracking } from "../../Utils/tracking";
+import {
+  AuditActionEnum,
+  AuditEntityEnum,
+} from "../../DB/Models/audit-log.model";
+import { writeAudit } from "../../Utils/audit/audit";
 
 const donationFields =
   "title quantityKg category pickupAddress location expiresAt status images";
@@ -61,6 +72,12 @@ const isDuplicateKeyError = (error: unknown): boolean =>
 
 // كود استلام 4 أرقام: المتبرع بيقوله للجمعية وقت الاستلام
 const newPickupCode = (): string => String(randomInt(1000, 10000));
+
+const uploadedImages = (req: Request): string[] => {
+  const files = req.files;
+  if (!Array.isArray(files)) return [];
+  return files.map((file) => file.finalPath);
+};
 
 const assertParticipant = ({
   request,
@@ -221,6 +238,11 @@ class RequestService {
           req.user!.location,
           (request.donationId as { location?: unknown } | null)?.location,
         ),
+        tracking: buildTracking({
+          request: request as unknown as Parameters<
+            typeof buildTracking
+          >[0]["request"],
+        }),
       }),
     );
 
@@ -266,6 +288,11 @@ class RequestService {
           (request.donationId as { location?: unknown } | null)?.location,
           (request.charityId as { location?: unknown } | null)?.location,
         ),
+        tracking: buildTracking({
+          request: request as unknown as Parameters<
+            typeof buildTracking
+          >[0]["request"],
+        }),
       }),
     );
 
@@ -318,6 +345,12 @@ class RequestService {
           row.charityId?.location,
           row.donationId?.location,
         ),
+        // خط التتبع الكامل: كل خطوة ووقتها والخطوة الجاية
+        tracking: buildTracking({
+          request: request as unknown as Parameters<
+            typeof buildTracking
+          >[0]["request"],
+        }),
       },
     });
   };
@@ -418,6 +451,15 @@ class RequestService {
       },
     );
 
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.REQUEST_ACCEPTED,
+      entityType: AuditEntityEnum.Request,
+      entityId: request._id,
+      meta: { charityId: request.charityId.toString() },
+    });
+
     notificationEvents.emit("requestAccepted", {
       to: request.charityId,
       sender: req.user!,
@@ -490,6 +532,225 @@ class RequestService {
     });
   };
 
+  // الجمعية بتقترح موعد الاستلام، والمتبرع بيأكده بعدها
+  schedulePickup = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+    const { scheduledAt, windowMinutes, note }: ISchedulePickupDTO = req.body;
+
+    const request = await RequestModel.findById(requestId);
+    if (!request) throw new NotFoundExceptions("Request Not Found");
+
+    if (!request.charityId.equals(req.user!._id))
+      throw new ForbiddenExceptions(
+        "Only the charity that accepted this request can schedule the pickup",
+      );
+
+    if (request.status !== RequestStatusEnum.Accepted)
+      throw new BadRequestsExceptions("Request must be accepted first");
+
+    const donation = await DonationModel.findById(request.donationId)
+      .select("expiresAt title")
+      .lean();
+
+    const now = new Date();
+
+    if (scheduledAt.getTime() <= now.getTime() - 60 * 1000)
+      throw new BadRequestsExceptions("Pickup time must be in the future");
+
+    if (donation && scheduledAt.getTime() > donation.expiresAt.getTime())
+      throw new BadRequestsExceptions(
+        "Pickup time must be before the donation expires",
+      );
+
+    const updated = await RequestModel.findOneAndUpdate(
+      { _id: requestId, status: RequestStatusEnum.Accepted },
+      {
+        $set: {
+          pickup: {
+            scheduledAt,
+            windowMinutes,
+            ...(note && { note }),
+            by: req.user!._id,
+            at: now,
+          },
+        },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (!updated)
+      throw new BadRequestsExceptions("Request must be accepted first");
+
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.PICKUP_SCHEDULED,
+      entityType: AuditEntityEnum.Request,
+      entityId: request._id,
+      meta: { scheduledAt: scheduledAt.toISOString(), windowMinutes },
+    });
+
+    if (donation) {
+      notificationEvents.emit("pickupScheduled", {
+        to: request.donorId,
+        sender: req.user!,
+        donationId: donation._id,
+        requestId: request._id,
+        title: donation.title,
+        scheduledAt,
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Pickup Scheduled Successfully",
+      data: {
+        request: updated,
+        tracking: buildTracking({ request: updated.toObject() }),
+      },
+    });
+  };
+
+  // المتبرع بيأكد الموعد اللي الجمعية اقترحته
+  confirmPickup = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+
+    const request = await RequestModel.findById(requestId);
+    if (!request) throw new NotFoundExceptions("Request Not Found");
+
+    if (!request.donorId.equals(req.user!._id))
+      throw new ForbiddenExceptions("Only the donor can confirm the pickup time");
+
+    if (request.status !== RequestStatusEnum.Accepted)
+      throw new BadRequestsExceptions("Request must be accepted first");
+
+    if (!request.pickup)
+      throw new BadRequestsExceptions("There is no pickup time to confirm yet");
+
+    if (request.pickup.confirmedAt)
+      throw new BadRequestsExceptions("This pickup time is already confirmed");
+
+    const updated = await RequestModel.findOneAndUpdate(
+      {
+        _id: requestId,
+        status: RequestStatusEnum.Accepted,
+        "pickup.scheduledAt": { $exists: true },
+        "pickup.confirmedAt": { $exists: false },
+      },
+      {
+        $set: {
+          "pickup.confirmedAt": new Date(),
+          "pickup.confirmedBy": req.user!._id,
+        },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (!updated)
+      throw new BadRequestsExceptions("This pickup time is already confirmed");
+
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.PICKUP_CONFIRMED,
+      entityType: AuditEntityEnum.Request,
+      entityId: request._id,
+      meta: { scheduledAt: request.pickup.scheduledAt.toISOString() },
+    });
+
+    const donation = await DonationModel.findById(request.donationId)
+      .select("title")
+      .lean();
+
+    if (donation) {
+      notificationEvents.emit("pickupConfirmed", {
+        to: request.charityId,
+        sender: req.user!,
+        donationId: donation._id,
+        requestId: request._id,
+        title: donation.title,
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      message: "Pickup Confirmed Successfully",
+      data: {
+        request: updated,
+        tracking: buildTracking({ request: updated.toObject() }),
+      },
+    });
+  };
+
+  // إثبات الاستلام: صورة أو أكتر من مكان التسليم
+  attachProof = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
+      requestId: string;
+    };
+    const note = (req.body as { note?: string } | undefined)?.note;
+
+    const images = uploadedImages(req);
+
+    if (images.length === 0)
+      throw new BadRequestsExceptions(
+        "Add at least one photo as proof of delivery",
+      );
+
+    const request = await RequestModel.findById(requestId);
+    if (!request) throw new NotFoundExceptions("Request Not Found");
+
+    if (!request.charityId.equals(req.user!._id))
+      throw new ForbiddenExceptions("Not authorized to update this request");
+
+    if (
+      request.status !== RequestStatusEnum.Accepted &&
+      request.status !== RequestStatusEnum.PickedUp
+    )
+      throw new BadRequestsExceptions(
+        "Proof of delivery is only allowed after the request is accepted",
+      );
+
+    const updated = await RequestModel.findOneAndUpdate(
+      { _id: requestId, status: request.status },
+      {
+        $set: {
+          proofOfDelivery: {
+            images,
+            ...(note && { note }),
+            by: req.user!._id,
+            at: new Date(),
+          },
+        },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (!updated)
+      throw new BadRequestsExceptions("Not authorized to update this request");
+
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.PROOF_UPLOADED,
+      entityType: AuditEntityEnum.Request,
+      entityId: request._id,
+      meta: { images: images.length },
+    });
+
+    return res.status(200).json({
+      status: "success",
+      message: "Proof Of Delivery Saved",
+      data: {
+        request: updated,
+        tracking: buildTracking({ request: updated.toObject() }),
+      },
+    });
+  };
+
   pickupRequest = async (req: Request, res: Response): Promise<Response> => {
     const { requestId }: IRequestIdParamsDTO = req.params as {
       requestId: string;
@@ -558,6 +819,7 @@ class RequestService {
     const { requestId }: IRequestIdParamsDTO = req.params as {
       requestId: string;
     };
+    const note = (req.body as { note?: string } | undefined)?.note;
 
     const request = await RequestModel.findById(requestId);
     if (!request) throw new NotFoundExceptions("Request Not Found");
@@ -569,6 +831,8 @@ class RequestService {
       throw new BadRequestsExceptions("Request must be picked up first");
 
     const now = new Date();
+    // لو الصور جت مع التسليم نفسه، بنخزنها كإثبات استلام
+    const images = uploadedImages(req);
 
     // مافيش transactions على مونجو standalone، فبنقفل التبرع الأول (بشرط إنه
     // محجوز للجمعية دي)، وبعدين نحدّث الطلب. لو التاني فشل بنرجّع التبرع زي
@@ -615,13 +879,21 @@ class RequestService {
       }
     };
 
-    let updated: Awaited<ReturnType<typeof RequestModel.findOneAndUpdate>>;
+    let updated: HRequestDocument | null;
 
     try {
       updated = await RequestModel.findOneAndUpdate(
         { _id: requestId, status: RequestStatusEnum.PickedUp },
         {
           status: RequestStatusEnum.Delivered,
+          ...(images.length > 0 && {
+            proofOfDelivery: {
+              images,
+              ...(note && { note }),
+              by: req.user!._id,
+              at: now,
+            },
+          }),
           $push: {
             timeline: {
               status: RequestStatusEnum.Delivered,
@@ -643,6 +915,18 @@ class RequestService {
       throw new BadRequestsExceptions("Request must be picked up first");
     }
 
+    const proof = updated.proofOfDelivery;
+    const proofImages = proof?.images?.length ?? 0;
+
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.REQUEST_DELIVERED,
+      entityType: AuditEntityEnum.Request,
+      entityId: request._id,
+      meta: { proofImages },
+    });
+
     notificationEvents.emit("requestDelivered", {
       to: request.donorId,
       sender: req.user!,
@@ -654,13 +938,21 @@ class RequestService {
     return res.status(200).json({
       status: "success",
       message: "Request Delivered Successfully",
-      data: { request: updated },
+      data: {
+        request: updated,
+        // الفرونت بيعرض تحذير لو التسليم اتأكد من غير صورة
+        proofImages,
+        proofMissing: proofImages === 0,
+        tracking: buildTracking({ request: updated.toObject() }),
+      },
     });
   };
 
-  cancelRequest = async (req: Request, res: Response): Promise<Response> => {    const { requestId }: IRequestIdParamsDTO = req.params as {
+  cancelRequest = async (req: Request, res: Response): Promise<Response> => {
+    const { requestId }: IRequestIdParamsDTO = req.params as {
       requestId: string;
     };
+    const { reason } = (req.body ?? {}) as NonNullable<ICancelRequestDTO>;
 
     const request = await RequestModel.findById(requestId);
     if (!request) throw new NotFoundExceptions("Request Not Found");
@@ -677,6 +969,8 @@ class RequestService {
     )
       throw new BadRequestsExceptions("This request cannot be cancelled");
 
+    const now = new Date();
+
     const updated = await RequestModel.findOneAndUpdate(
       {
         _id: requestId,
@@ -686,11 +980,16 @@ class RequestService {
       },
       {
         status: RequestStatusEnum.Cancelled,
+        cancelledBy: req.user!._id,
+        cancelledByRole: req.user!.role,
+        cancelledAt: now,
+        ...(reason && { cancellationReason: reason }),
         $push: {
           timeline: {
             status: RequestStatusEnum.Cancelled,
-            at: new Date(),
+            at: now,
             by: req.user!._id,
+            ...(reason && { note: reason }),
           },
         },
         $unset: { openKey: 1 },
@@ -723,6 +1022,18 @@ class RequestService {
         error,
       );
     }
+
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.REQUEST_CANCELLED,
+      entityType: AuditEntityEnum.Request,
+      entityId: request._id,
+      meta: {
+        reason: reason ?? "",
+        by: isCharity ? "Charity" : "Donor",
+      },
+    });
 
     const donation = await DonationModel.findById(request.donationId);
 

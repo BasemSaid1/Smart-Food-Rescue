@@ -7,9 +7,25 @@ import {
   authorization,
 } from "../../Middlewares/authentication.middleware";
 import { RoleEnum } from "../../Utils/enums/user.enum";
+import { localFileUpload, uploadLimits } from "../../Utils/multer/local.multer";
+import {
+  cleanupUploadsOnFailure,
+  verifyUploadedImages,
+} from "../../Utils/multer/image-signature";
 
 const router = Router();
 router.use(authentication());
+
+// نفس سلسلة رفع الصور المستخدمة في التبرعات، بس لمجلد إثبات الاستلام
+const proofUpload = [
+  cleanupUploadsOnFailure,
+  localFileUpload({
+    validation: uploadLimits.deliveryProof.mimetypes,
+    maxSizeMB: uploadLimits.deliveryProof.maxSizeMB,
+    folder: "proofs",
+  }).array("photos", uploadLimits.deliveryProof.maxFiles),
+  verifyUploadedImages,
+];
 
 router.post(
   "/",
@@ -52,11 +68,35 @@ router.patch(
   requestService.rejectRequest,
 );
 
+// الجمعية بتقترح موعد الاستلام والمتبرع بيأكده
+router.patch(
+  "/:requestId/schedule",
+  authorization(RoleEnum.Charity),
+  validation(validators.schedulePickupSchema),
+  requestService.schedulePickup,
+);
+
+router.patch(
+  "/:requestId/schedule/confirm",
+  authorization(RoleEnum.Donor),
+  validation(validators.confirmPickupSchema),
+  requestService.confirmPickup,
+);
+
 router.patch(
   "/:requestId/pickup",
   authorization(RoleEnum.Charity),
   validation(validators.pickupRequestSchema),
   requestService.pickupRequest,
+);
+
+// إثبات الاستلام بالصور قبل التسليم
+router.post(
+  "/:requestId/proof",
+  authorization(RoleEnum.Charity),
+  ...proofUpload,
+  validation(validators.proofSchema),
+  requestService.attachProof,
 );
 
 router.patch(
@@ -69,13 +109,14 @@ router.patch(
 router.patch(
   "/:requestId/deliver",
   authorization(RoleEnum.Charity),
-  validation(validators.requestIdParamsSchema),
+  ...proofUpload,
+  validation(validators.deliverRequestSchema),
   requestService.deliverRequest,
 );
 
 router.patch(
   "/:requestId/cancel",
-  validation(validators.requestIdParamsSchema),
+  validation(validators.cancelRequestSchema),
   requestService.cancelRequest,
 );
 

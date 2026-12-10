@@ -16,6 +16,13 @@ import {
 } from "../../Utils/enums/donation.enum";
 import { toMeals } from "../../Utils/constants/impact";
 import { escapeRegex } from "../../Utils/security/escape-regex";
+import { CharityNeedModel } from "../../DB/Models/charity-need.model";
+import {
+  AuditActionEnum,
+  AuditEntityEnum,
+  AuditLogModel,
+} from "../../DB/Models/audit-log.model";
+import { writeAudit } from "../../Utils/audit/audit";
 
 const percentage = (part: number, total: number): number =>
   total === 0 ? 0 : Math.round((part / total) * 100);
@@ -41,6 +48,17 @@ class AdminService {
       deliveredRequests,
       monthlyAgg,
       pendingCharities,
+      statusAgg,
+      scheduledPickups,
+      overduePickups,
+      proofMissing,
+      cancelledRequests,
+      cancelledDonations,
+      needProfiles,
+      auditEvents,
+      ratingAgg,
+      requestCancelReasons,
+      donationCancelReasons,
     ] = await Promise.all([
       DonationModel.countDocuments({ freezedAt: { $exists: false } }),
       DonationModel.countDocuments({
@@ -84,6 +102,64 @@ class AdminService {
         role: RoleEnum.Charity,
         verificationStatus: VerificationStatusEnum.Pending,
       }),
+      // توزيع الطلبات على مراحل التتبع
+      RequestModel.aggregate<{ _id: string; count: number }>([
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
+      // مواعيد استلام متفق عليها ولسه مااتنفذتش
+      RequestModel.countDocuments({
+        status: RequestStatusEnum.Accepted,
+        "pickup.scheduledAt": { $exists: true },
+      }),
+      // مواعيد عدت ولسه الجمعية مااستلمتش
+      RequestModel.countDocuments({
+        status: RequestStatusEnum.Accepted,
+        "pickup.scheduledAt": { $lt: new Date() },
+      }),
+      // تسليمات من غير صورة إثبات استلام
+      RequestModel.countDocuments({
+        status: RequestStatusEnum.Delivered,
+        $or: [
+          { "proofOfDelivery.images": { $exists: false } },
+          { "proofOfDelivery.images": { $size: 0 } },
+        ],
+      }),
+      RequestModel.countDocuments({ status: RequestStatusEnum.Cancelled }),
+      DonationModel.countDocuments({ status: DonationStatusEnum.Cancelled }),
+      CharityNeedModel.countDocuments({ isActive: true }),
+      AuditLogModel.countDocuments({}),
+      RequestModel.aggregate<{ avg: number; count: number }>([
+        { $match: { "rating.stars": { $gte: 1 } } },
+        {
+          $group: {
+            _id: null,
+            avg: { $avg: "$rating.stars" },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+      RequestModel.aggregate<{ _id: string; count: number }>([
+        {
+          $match: {
+            status: RequestStatusEnum.Cancelled,
+            cancellationReason: { $type: "string", $ne: "" },
+          },
+        },
+        { $group: { _id: "$cancellationReason", count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 5 },
+      ]),
+      DonationModel.aggregate<{ _id: string; count: number }>([
+        {
+          $match: {
+            status: DonationStatusEnum.Cancelled,
+            cancellationReason: { $type: "string", $ne: "" },
+          },
+        },
+        { $group: { _id: "$cancellationReason", count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 5 },
+      ]),
     ]);
 
     const kgRescued = Math.round((kgAgg[0]?.total ?? 0) * 10) / 10;
@@ -94,6 +170,39 @@ class AdminService {
       meals: toMeals(item.kg),
       donations: item.donations,
     }));
+
+    // مراحل التتبع بترتيبها المنطقي، والمراحل اللي ملهاش طلبات بتظهر بصفر
+    const stageOrder: string[] = [
+      RequestStatusEnum.Pending,
+      RequestStatusEnum.Accepted,
+      RequestStatusEnum.PickedUp,
+      RequestStatusEnum.Delivered,
+      RequestStatusEnum.Cancelled,
+      RequestStatusEnum.Rejected,
+    ];
+
+    const stageCounts = new Map(
+      statusAgg.map((row) => [row._id, row.count] as const),
+    );
+
+    const deliveryStages = stageOrder.map((status) => ({
+      status,
+      count: stageCounts.get(status) ?? 0,
+    }));
+
+    // أكثر أسباب الإلغاء تكرارا، من الطلبات والتبرعات مع بعض
+    const reasonCounts = new Map<string, number>();
+    for (const row of [...requestCancelReasons, ...donationCancelReasons]) {
+      if (!row._id) continue;
+      reasonCounts.set(row._id, (reasonCounts.get(row._id) ?? 0) + row.count);
+    }
+
+    const cancellationReasons = [...reasonCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([reason, count]) => ({ reason, count }));
+
+    const ratings = ratingAgg[0];
 
     return res.status(200).json({
       status: "success",
@@ -114,12 +223,24 @@ class AdminService {
           // مش من إجمالي التبرعات
           matchRate: percentage(deliveredRequests, totalRequests),
           pendingCharities,
+          // أرقام التوصيل والمطابقة الجديدة
+          scheduledPickups,
+          overduePickups,
+          proofMissing,
+          cancelledRequests,
+          cancelledDonations,
+          needProfiles,
+          auditEvents,
+          avgRating: ratings ? Math.round(ratings.avg * 10) / 10 : 0,
+          ratedDeliveries: ratings?.count ?? 0,
           avgKgPerDonation:
             completedDonations === 0
               ? 0
               : Math.round((kgRescued / completedDonations) * 10) / 10,
         },
         monthly,
+        deliveryStages,
+        cancellationReasons,
       },
     });
   };
@@ -177,6 +298,15 @@ class AdminService {
 
     if (!user) throw new NotFoundExceptions("User Not Found");
 
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.USER_BLOCKED,
+      entityType: AuditEntityEnum.User,
+      entityId: user._id,
+      meta: { email: user.email, role: user.role },
+    });
+
     return res.status(200).json({
       status: "success",
       message: "User Blocked Successfully",
@@ -196,6 +326,15 @@ class AdminService {
     );
 
     if (!user) throw new NotFoundExceptions("User Not Found");
+
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.USER_UNBLOCKED,
+      entityType: AuditEntityEnum.User,
+      entityId: user._id,
+      meta: { email: user.email, role: user.role },
+    });
 
     return res.status(200).json({
       status: "success",
@@ -227,6 +366,18 @@ class AdminService {
     );
 
     if (!user) throw new NotFoundExceptions("Charity Not Found");
+
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action:
+        status === VerificationStatusEnum.Approved
+          ? AuditActionEnum.CHARITY_APPROVED
+          : AuditActionEnum.CHARITY_REJECTED,
+      entityType: AuditEntityEnum.User,
+      entityId: user._id,
+      meta: { organizationName: user.organizationName, note: note ?? "" },
+    });
 
     return res.status(200).json({
       status: "success",
@@ -295,6 +446,15 @@ class AdminService {
 
     await revokeAllSessionsForUser(user._id);
 
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.PASSWORD_RESET_ISSUED,
+      entityType: AuditEntityEnum.User,
+      entityId: user._id,
+      meta: { email: user.email },
+    });
+
     return res.status(200).json({
       status: "success",
       message: "Password reset token generated",
@@ -302,6 +462,33 @@ class AdminService {
         resetToken: token,
         expiresInMinutes: 30,
       },
+    });
+  };
+
+  // سجل الإدارة: كل عملية حساسة عملها أدمن أو مستخدم، بالأحدث الأول
+  listAuditLogs = async (req: Request, res: Response): Promise<Response> => {
+    const query = req.query as unknown as Record<string, string | undefined>;
+    const { page, limit } = parsePagination(query);
+
+    const filter: Record<string, unknown> = {
+      ...(query.action && { action: query.action }),
+      ...(query.entityType && { entityType: query.entityType }),
+    };
+
+    const [logs, total] = await Promise.all([
+      AuditLogModel.find(filter)
+        .populate("actorId", "firstName lastName organizationName role email")
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      AuditLogModel.countDocuments(filter),
+    ]);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Audit Logs Retrieved Successfully",
+      data: { logs, total, page, limit },
     });
   };
 

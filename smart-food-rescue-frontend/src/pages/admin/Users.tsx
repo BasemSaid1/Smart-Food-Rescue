@@ -3,6 +3,7 @@ import { api, errorMessage } from "../../lib/api";
 import type { User, VerificationStatus } from "../../types";
 import { ErrorBox, Spinner } from "../../components/Spinner";
 import { formatDate, personName } from "../../lib/format";
+import { useI18n } from "../../lib/i18n";
 
 const verificationColors: Record<VerificationStatus, string> = {
   Pending: "bg-amber-100 text-amber-700",
@@ -11,6 +12,7 @@ const verificationColors: Record<VerificationStatus, string> = {
 };
 
 export const AdminUsers = () => {
+  const { t } = useI18n();
   const [users, setUsers] = useState<User[]>([]);
   const [role, setRole] = useState("");
   const [verification, setVerification] = useState("");
@@ -73,7 +75,7 @@ export const AdminUsers = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold">Users</h1>
+        <h1 className="text-xl font-semibold">{t("Users")}</h1>
         <p className="text-sm text-slate-500">
           Donors, charities and admins on the platform. Charities need approval
           before they can request food.
@@ -82,38 +84,38 @@ export const AdminUsers = () => {
 
       <div className="card grid gap-3 sm:grid-cols-3">
         <div>
-          <label className="label">Search</label>
+          <label className="label">{t("Search")}</label>
           <input
             className="input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="name or email"
+            placeholder={t("name or email")}
           />
         </div>
         <div>
-          <label className="label">Role</label>
+          <label className="label">{t("Role")}</label>
           <select
             className="input"
             value={role}
             onChange={(event) => setRole(event.target.value)}
           >
-            <option value="">All</option>
-            <option value="Donor">Donor</option>
-            <option value="Charity">Charity</option>
-            <option value="Admin">Admin</option>
+            <option value="">{t("All")}</option>
+            <option value="Donor">{t("Donor")}</option>
+            <option value="Charity">{t("Charity")}</option>
+            <option value="Admin">{t("Admin")}</option>
           </select>
         </div>
         <div>
-          <label className="label">Charity verification</label>
+          <label className="label">{t("Charity verification")}</label>
           <select
             className="input"
             value={verification}
             onChange={(event) => setVerification(event.target.value)}
           >
-            <option value="">All</option>
-            <option value="Pending">Pending</option>
-            <option value="Approved">Approved</option>
-            <option value="Rejected">Rejected</option>
+            <option value="">{t("All")}</option>
+            <option value="Pending">{t("Pending")}</option>
+            <option value="Approved">{t("Approved")}</option>
+            <option value="Rejected">{t("Rejected")}</option>
           </select>
         </div>
       </div>
@@ -122,14 +124,14 @@ export const AdminUsers = () => {
       {loading ? <Spinner /> : null}
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
+        <table className="w-full text-start text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3">Joined</th>
-              <th className="px-4 py-3">Verification</th>
-              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">{t("Name")}</th>
+              <th className="px-4 py-3">{t("Role")}</th>
+              <th className="px-4 py-3">{t("Joined")}</th>
+              <th className="px-4 py-3">{t("Verification")}</th>
+              <th className="px-4 py-3">{t("Status")}</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
@@ -140,7 +142,7 @@ export const AdminUsers = () => {
                   <p className="font-medium">{personName(user)}</p>
                   <p className="text-xs text-slate-500">{user.email}</p>
                 </td>
-                <td className="px-4 py-3">{user.role}</td>
+                <td className="px-4 py-3">{t(user.role)}</td>
                 <td className="px-4 py-3">{formatDate(user.createdAt)}</td>
                 <td className="px-4 py-3">
                   {user.role === "Charity" ? (
@@ -152,7 +154,7 @@ export const AdminUsers = () => {
                           ]
                         }`}
                       >
-                        {user.verificationStatus ?? "Pending"}
+                        {t(user.verificationStatus ?? "Pending")}
                       </span>
                       {user.acceptedCategories?.length ? (
                         <p className="text-xs text-slate-500">
@@ -167,15 +169,15 @@ export const AdminUsers = () => {
                 <td className="px-4 py-3">
                   {user.blockedAt ? (
                     <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
-                      Blocked
+                      {t("Blocked")}
                     </span>
                   ) : (
                     <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700">
-                      Active
+                      {t("Active")}
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-4 py-3 text-end">
                   <div className="flex flex-wrap items-center justify-end gap-3">
                     {user.role === "Charity" ? (
                       <>
@@ -186,7 +188,7 @@ export const AdminUsers = () => {
                               void updateVerification(user, "Approved")
                             }
                           >
-                            Approve
+                            {t("Approve")}
                           </button>
                         ) : null}
                         {user.verificationStatus !== "Rejected" ? (
@@ -196,7 +198,7 @@ export const AdminUsers = () => {
                               void updateVerification(user, "Rejected")
                             }
                           >
-                            Reject
+                            {t("Reject")}
                           </button>
                         ) : null}
                       </>
@@ -206,7 +208,7 @@ export const AdminUsers = () => {
                         className="text-xs text-brand-700 hover:underline"
                         onClick={() => void toggle(user)}
                       >
-                        {user.blockedAt ? "Unblock" : "Block"}
+                        {user.blockedAt ? t("Unblock") : t("Block")}
                       </button>
                     )}
                   </div>

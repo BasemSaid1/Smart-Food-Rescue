@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ErrorBox } from "../components/Spinner";
+import { useI18n } from "../lib/i18n";
 import { MapPicker } from "../components/MapPicker";
 import { CATEGORIES } from "../types";
 import type { FoodCategory } from "../types";
@@ -9,6 +10,7 @@ import type { FoodCategory } from "../types";
 const CAIRO = { lat: 30.0444, lng: 31.2357 };
 
 export const Profile = () => {
+  const { t } = useI18n();
   const { user, refreshProfile } = useAuth();
 
   const [form, setForm] = useState({
@@ -90,11 +92,15 @@ export const Profile = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold">My profile</h1>
+        <h1 className="text-xl font-semibold">{t("My Profile")}</h1>
         <p className="text-sm text-slate-500">
           {user.role === "Charity"
-            ? "Your location, capacity and accepted food decide which donations you get and how they are ranked."
-            : "Your location is used as the default pickup point for new donations."}
+            ? t(
+                "Your location, capacity and accepted food decide which donations you get and how they are ranked.",
+              )
+            : t(
+                "Your location is used as the default pickup point for new donations.",
+              )}
         </p>
       </div>
 
@@ -102,9 +108,11 @@ export const Profile = () => {
         <div>
           <p className="text-sm font-medium">{user.email}</p>
           <p className="text-xs text-slate-500">
-            {user.role} account
+            {t(`${user.role} account`)}
             {user.role === "Charity"
-              ? ` - verification: ${user.verificationStatus ?? "Pending"}`
+              ? ` - ${t("verification")}: ${t(
+                  user.verificationStatus ?? "Pending",
+                )}`
               : ""}
           </p>
         </div>
@@ -114,7 +122,7 @@ export const Profile = () => {
             className="btn-ghost"
             onClick={() => void refreshProfile()}
           >
-            Check verification
+            {t("Check verification")}
           </button>
         ) : null}
       </div>
@@ -124,13 +132,13 @@ export const Profile = () => {
           {error ? <ErrorBox message={error} /> : null}
           {saved ? (
             <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-              Profile saved.
+              {t("Profile saved.")}
             </p>
           ) : null}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="label">First name</label>
+              <label className="label">{t("First name")}</label>
               <input
                 className="input"
                 value={form.firstName}
@@ -140,7 +148,7 @@ export const Profile = () => {
               />
             </div>
             <div>
-              <label className="label">Last name</label>
+              <label className="label">{t("Last name")}</label>
               <input
                 className="input"
                 value={form.lastName}
@@ -153,7 +161,7 @@ export const Profile = () => {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="label">Phone</label>
+              <label className="label">{t("Phone")}</label>
               <input
                 className="input"
                 value={form.phone}
@@ -162,7 +170,7 @@ export const Profile = () => {
               />
             </div>
             <div>
-              <label className="label">Address</label>
+              <label className="label">{t("Address")}</label>
               <input
                 className="input"
                 value={form.address}
@@ -175,7 +183,7 @@ export const Profile = () => {
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="label">Organization name</label>
+                  <label className="label">{t("Organization name")}</label>
                   <input
                     className="input"
                     value={form.organizationName}
@@ -185,7 +193,7 @@ export const Profile = () => {
                   />
                 </div>
                 <div>
-                  <label className="label">Daily capacity (kg)</label>
+                  <label className="label">{t("Daily capacity (kg)")}</label>
                   <input
                     type="number"
                     min="0"
@@ -199,7 +207,9 @@ export const Profile = () => {
               </div>
 
               <div>
-                <label className="label">Registration number</label>
+                <label className="label">
+                  {t("Registration number")}
+                </label>
                 <input
                   className="input"
                   value={form.registrationNumber}
@@ -210,7 +220,7 @@ export const Profile = () => {
               </div>
 
               <div>
-                <label className="label">Food you accept</label>
+                <label className="label">{t("Food you accept")}</label>
                 <div className="flex flex-wrap gap-2">
                   {CATEGORIES.map((category) => {
                     const checked = categories.includes(category);
@@ -238,8 +248,9 @@ export const Profile = () => {
                   })}
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
-                  Donations outside these categories are filtered out before
-                  ranking.
+                  {t(
+                    "Donations outside these categories are filtered out before ranking.",
+                  )}
                 </p>
               </div>
             </>
@@ -248,11 +259,15 @@ export const Profile = () => {
 
         <div className="card space-y-3">
           <div>
-            <p className="font-medium">Your location</p>
+            <p className="font-medium">{t("Your location")}</p>
             <p className="text-sm text-slate-500">
               {user.role === "Charity"
-                ? "AI picks and the distance on every donation are measured from this point."
-                : "Every new donation starts from this point unless you move the pin."}
+                ? t(
+                    "AI picks and the distance on every donation are measured from this point.",
+                  )
+                : t(
+                    "Every new donation starts from this point unless you move the pin.",
+                  )}
             </p>
           </div>
 
@@ -268,7 +283,7 @@ export const Profile = () => {
         </div>
 
         <button className="btn-primary w-full sm:w-auto" disabled={saving}>
-          {saving ? "Saving..." : "Save profile"}
+          {saving ? t("Saving...") : t("Save profile")}
         </button>
       </form>
     </div>

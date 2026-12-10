@@ -6,3 +6,4 @@ export * from "./Notifications/index";
 export * from "./Admin/index";
 export * from "./Ai/index";
 export { default as impactController } from "./Impact/index";
+export { needController } from "./Need/index";

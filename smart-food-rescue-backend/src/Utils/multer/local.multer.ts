@@ -25,6 +25,12 @@ export const uploadLimits = {
     maxSizeMB: 5,
     maxFiles: 3,
   },
+  // صور إثبات الاستلام
+  deliveryProof: {
+    mimetypes: fileValidation.images,
+    maxSizeMB: 5,
+    maxFiles: 3,
+  },
 } as const;
 
 export const localFileUpload = ({

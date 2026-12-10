@@ -17,12 +17,14 @@ import { CharityMap } from "./pages/charity/BrowseMap";
 import { CharityDonationDetail } from "./pages/charity/DonationDetail";
 import { MyRequests } from "./pages/charity/MyRequests";
 import { Recommendations } from "./pages/charity/Recommendations";
+import { NeedProfile } from "./pages/charity/NeedProfile";
 import { Profile } from "./pages/Profile";
 import { Impact } from "./pages/Impact";
 import { AdminDashboard } from "./pages/admin/Dashboard";
 import { AdminUsers } from "./pages/admin/Users";
 import { AdminDonations } from "./pages/admin/Donations";
 import { AdminRequests } from "./pages/admin/Requests";
+import { AdminAudit } from "./pages/admin/Audit";
 
 const Home = () => {
   const { user, loading } = useAuth();
@@ -124,6 +126,15 @@ const App = () => (
       />
 
       <Route
+        path="/charity/needs"
+        element={
+          <ProtectedRoute roles={["Charity"]}>
+            <NeedProfile />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/impact"
         element={
           <ProtectedRoute roles={["Donor", "Charity", "Admin"]}>
@@ -170,6 +181,14 @@ const App = () => (
         element={
           <ProtectedRoute roles={["Admin"]}>
             <AdminRequests />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/audit"
+        element={
+          <ProtectedRoute roles={["Admin"]}>
+            <AdminAudit />
           </ProtectedRoute>
         }
       />

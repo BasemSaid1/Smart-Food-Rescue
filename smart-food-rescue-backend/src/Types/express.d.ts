@@ -1,5 +1,6 @@
 import { HUserDocument } from "../DB/Models/user.model";
 import { ITokenPayload } from "../Utils/security/token";
+import { Lang } from "../Utils/i18n/messages";
 
 declare global {
   namespace Express {
@@ -8,6 +9,8 @@ declare global {
       decoded?: ITokenPayload;
       // التوكن جه من كوكي ولا من هيدر Authorization
       authSource?: "cookie" | "bearer" | "none";
+      // لغة الواجهة اللي الطلب جاي بيها (Accept-Language)
+      lang?: Lang;
     }
 
     namespace Multer {

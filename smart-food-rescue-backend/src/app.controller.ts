@@ -15,6 +15,7 @@ import {
   authController,
   donationController,
   impactController,
+  needController,
   notificationController,
   requestController,
   userController,
@@ -26,6 +27,8 @@ import { reconcileDonationStates } from "./Utils/reconcile";
 import { removeOrphanUploads } from "./Utils/multer/image-signature";
 import { DonationModel } from "./DB/Models/donation.model";
 import { csrfProtection } from "./Middlewares/csrf.middleware";
+import { language } from "./Middlewares/language.middleware";
+import { localizeResponse } from "./Middlewares/localize.middleware";
 
 const limiter: RateLimitRequestHandler = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -54,6 +57,8 @@ export const bootstrap = async (): Promise<void> => {
   app.use(express.json());
   // حماية CSRF للطلبات اللي بتستخدم كوكيز
   app.use(csrfProtection);
+  // لغة الواجهة الحالية: كل رسالة راجعة بتتبعت بالعربي أو الإنجليزي حسب الطلب
+  app.use(language, localizeResponse);
   // الصور بس: مفيش directory listing، ومفيش تخمين لنوع المحتوى، والملف مايتنفذش كصفحة
   app.use(
     "/uploads",
@@ -85,6 +90,7 @@ export const bootstrap = async (): Promise<void> => {
   app.use("/api/v1/admin", adminController);
   app.use("/api/v1/ai", aiController);
   app.use("/api/v1/impact", impactController);
+  app.use("/api/v1/needs", needController);
 
   // واجهة Swagger + ملف الـ OpenAPI (خارج /api/v1 ومش محتاجة تسجيل دخول)
   app.use(docsRouter);

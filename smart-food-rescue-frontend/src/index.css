@@ -6,6 +6,21 @@ body {
   @apply bg-slate-50 text-slate-800 antialiased;
 }
 
+/* العربي بياخد خط أوضح للقراءة، والإنجليزي بيفضل زي ما هو */
+html[dir="rtl"] body {
+  font-family:
+    "Segoe UI", "Noto Kufi Arabic", "Cairo", Tahoma, "Helvetica Neue",
+    sans-serif;
+}
+
+/* الأرقام في الحقول والكود تفضل لاتينية في العربي عشان تتنقر صح */
+html[dir="rtl"] input[type="datetime-local"],
+html[dir="rtl"] input[type="number"],
+html[dir="rtl"] input[type="email"],
+html[dir="rtl"] input[type="password"] {
+  font-family: "Segoe UI", Tahoma, sans-serif;
+}
+
 .card {
   @apply rounded-xl border border-slate-200 bg-white p-5 shadow-sm;
 }

@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { NotificationBell } from "./NotificationBell";
+import { LanguageToggle } from "./LanguageToggle";
+import { useI18n } from "../lib/i18n";
 import { EmailVerifyBanner } from "./EmailVerifyBanner";
 import type { Role } from "../types";
 
+// مفاتيح الترجمة بتاعة القائمة، والنص الإنجليزي نفسه هو المفتاح
 const links: Record<Role, Array<{ to: string; label: string }>> = {
   Donor: [
     { to: "/donor", label: "My Donations" },
@@ -18,6 +21,7 @@ const links: Record<Role, Array<{ to: string; label: string }>> = {
     { to: "/charity/map", label: "Map View" },
     { to: "/charity/recommendations", label: "AI Picks" },
     { to: "/charity/requests", label: "My Requests" },
+    { to: "/charity/needs", label: "Need Profile" },
     { to: "/impact", label: "Impact" },
     { to: "/profile", label: "My Profile" },
   ],
@@ -26,6 +30,7 @@ const links: Record<Role, Array<{ to: string; label: string }>> = {
     { to: "/admin/users", label: "Users" },
     { to: "/admin/donations", label: "Donations" },
     { to: "/admin/requests", label: "Requests" },
+    { to: "/admin/audit", label: "Audit Log" },
     { to: "/impact", label: "Impact" },
     { to: "/profile", label: "My Profile" },
   ],
@@ -43,6 +48,7 @@ const isRoot = (to: string): boolean =>
 
 export const Layout = () => {
   const { user, logout, refreshProfile } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -86,7 +92,7 @@ export const Layout = () => {
           onClick={onNavigate}
           className={({ isActive }) => linkClass(isActive)}
         >
-          {link.label}
+          {t(link.label)}
         </NavLink>
       ))}
     </nav>
@@ -98,7 +104,7 @@ export const Layout = () => {
       <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 lg:hidden">
         <button
           type="button"
-          aria-label="Open menu"
+          aria-label={t("Open menu")}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen(true)}
           className="rounded-lg border border-slate-200 p-2 text-slate-600"
@@ -119,7 +125,7 @@ export const Layout = () => {
         <img src="/leaf.svg" alt="" className="h-6 w-6" />
         <p className="truncate text-sm font-semibold">Smart Food Rescue</p>
 
-        <div className="ml-auto">
+        <div className="ms-auto">
           <NotificationBell />
         </div>
       </header>
@@ -133,20 +139,22 @@ export const Layout = () => {
             aria-hidden
           />
 
-          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
+          <div className="absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col bg-white shadow-xl">
             <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
               <img src="/leaf.svg" alt="" className="h-7 w-7" />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">
                   Smart Food Rescue
                 </p>
-                <p className="text-xs text-slate-500">{user.role} account</p>
+                <p className="text-xs text-slate-500">
+                  {t(`${user.role} account`)}
+                </p>
               </div>
               <button
                 type="button"
-                aria-label="Close menu"
+                aria-label={t("Close menu")}
                 onClick={() => setMenuOpen(false)}
-                className="ml-auto rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                className="ms-auto rounded-lg p-2 text-slate-500 hover:bg-slate-100"
               >
                 <svg
                   width="18"
@@ -169,12 +177,13 @@ export const Layout = () => {
             <div className="border-t border-slate-200 px-4 py-3">
               <p className="truncate text-sm font-medium">{displayName}</p>
               <p className="truncate text-xs text-slate-500">{user.email}</p>
+              <LanguageToggle className="mt-2 w-full justify-center" />
               <button
                 type="button"
                 className="btn-ghost mt-2 w-full"
                 onClick={signOut}
               >
-                Sign out
+                {t("Sign out")}
               </button>
             </div>
           </div>
@@ -182,14 +191,16 @@ export const Layout = () => {
       ) : null}
 
       {/* سايدبار الديسكتوب */}
-      <aside className="hidden border-r border-slate-200 bg-white lg:flex lg:w-64 lg:flex-col">
+      <aside className="hidden border-e border-slate-200 bg-white lg:flex lg:w-64 lg:flex-col">
         <div className="flex items-center gap-2 px-5 py-4">
           <img src="/leaf.svg" alt="" className="h-7 w-7" />
           <div>
             <p className="text-sm font-semibold leading-tight">
               Smart Food Rescue
             </p>
-            <p className="text-xs text-slate-500">{user.role} account</p>
+            <p className="text-xs text-slate-500">
+              {t(`${user.role} account`)}
+            </p>
           </div>
         </div>
 
@@ -203,9 +214,10 @@ export const Layout = () => {
             <p className="truncate text-xs text-slate-500">{user.email}</p>
           </div>
           <div className="flex items-center gap-2">
+            <LanguageToggle />
             <NotificationBell />
             <button type="button" className="btn-ghost" onClick={signOut}>
-              Sign out
+              {t("Sign out")}
             </button>
           </div>
         </header>
@@ -215,20 +227,23 @@ export const Layout = () => {
             <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               <p className="font-medium">
                 {user.verificationStatus === "Rejected"
-                  ? "Your charity account was rejected by the admin."
-                  : "Your charity account is waiting for admin approval."}
+                  ? t("Your charity account was rejected by the admin.")
+                  : t("Your charity account is waiting for admin approval.")}
               </p>
               <p className="mt-1 text-xs">
-                You can browse food, but requesting food and AI matching stay
-                locked until the admin approves the account.
-                {user.verificationNote ? ` Note: ${user.verificationNote}` : ""}
+                {t(
+                  "You can browse food, but requesting food and AI matching stay locked until the admin approves the account.",
+                )}
+                {user.verificationNote
+                  ? ` ${t("Note")}: ${user.verificationNote}`
+                  : ""}
               </p>
               <button
                 type="button"
                 className="mt-2 text-xs font-medium underline"
                 onClick={() => void refreshProfile()}
               >
-                Check status again
+                {t("Check status again")}
               </button>
             </div>
           ) : null}

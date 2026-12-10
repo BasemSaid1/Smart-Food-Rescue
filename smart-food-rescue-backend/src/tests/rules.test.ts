@@ -376,11 +376,14 @@ test("the score breakdown adds up to the score and respects the weights", () => 
 
   assert.ok(item);
 
+  // الستة عوامل كلها بتتجمع في النتيجة النهائية
   const sum =
     item.breakdown.distance +
+    item.breakdown.need +
     item.breakdown.capacity +
     item.breakdown.urgency +
-    item.breakdown.category;
+    item.breakdown.category +
+    item.breakdown.reliability;
 
   assert.ok(Math.abs(sum - item.score) < 0.001);
   assert.ok(item.breakdown.distance <= WEIGHTS.distance);

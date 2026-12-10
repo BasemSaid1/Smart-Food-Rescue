@@ -28,6 +28,14 @@ import {
   findDonationCandidates,
 } from "../../Utils/geo/nearby";
 import { takeGeminiBudget } from "../../Utils/ai/budget";
+import { CharityNeedModel } from "../../DB/Models/charity-need.model";
+import {
+  charityHistory,
+  donorHistory,
+  IHistoryStats,
+  weeklyDeliveredKg,
+} from "../../Utils/ai/history";
+import { INeedProfile } from "../../Utils/ai/need";
 
 const CATEGORY_VALUES = Object.values(FoodCategoryEnum);
 
@@ -219,9 +227,39 @@ class AiService {
       }),
     ]);
 
+    const allCharities = [...charities, ...categoryMismatch];
+    const charityIds = allCharities.map((charity) => charity._id);
+
+    // احتياج كل جمعية + الكيلو اللي استلمته الأسبوع ده + سجل الالتزام،
+    // عشان المطابقة تبقى قابلة للتفسير مش مسافة بس
+    const [needs, weeklyKg, stats] = await Promise.all([
+      CharityNeedModel.find({
+        charityId: { $in: charityIds },
+        isActive: true,
+      }).lean(),
+      weeklyDeliveredKg(charityIds),
+      charityHistory(charityIds),
+    ]);
+
+    const needById = new Map<string, INeedProfile>(
+      needs.map((need) => [need.charityId.toString(), need]),
+    );
+
+    const withFactors = allCharities.map((charity) => {
+      const id = charity._id.toString();
+      const need = needById.get(id);
+
+      return {
+        ...charity,
+        ...(need && { need }),
+        weeklyDeliveredKg: weeklyKg.get(id) ?? 0,
+        ...(stats.get(id) && { stats: stats.get(id) as IHistoryStats }),
+      };
+    });
+
     const { ranked: baseline, rejected } = rankCharities({
       donation,
-      charities: [...charities, ...categoryMismatch],
+      charities: withFactors,
     });
 
     let source: "rules" | "gemini" = "rules";
@@ -271,6 +309,8 @@ class AiService {
             eligible: item.eligibility,
             rulesScore: item.score,
             rulesBreakdown: item.breakdown,
+            needProfile: needById.get(item.id) ?? null,
+            reliabilityStats: stats.get(item.id) ?? null,
           })),
         )}`,
       ].join("\n");
@@ -351,9 +391,29 @@ class AiService {
       limit: 50,
     });
 
+    const charityId = req.user!._id;
+
+    const [need, weeklyKg, donorStats] = await Promise.all([
+      CharityNeedModel.findOne({ charityId, isActive: true }).lean(),
+      weeklyDeliveredKg([charityId]),
+      donorHistory(donations.map((donation) => donation.createdBy)),
+    ]);
+
+    const withFactors = donations.map((donation) => {
+      const stats = donorStats.get(donation.createdBy.toString());
+      return {
+        ...donation,
+        ...(stats && { donorStats: stats }),
+      };
+    });
+
     const { ranked: baseline, rejected } = rankDonations({
-      charity: req.user!,
-      donations,
+      charity: {
+        ...req.user!,
+        ...(need && { need }),
+        weeklyDeliveredKg: weeklyKg.get(charityId.toString()) ?? 0,
+      },
+      donations: withFactors,
     });
 
     let source: "rules" | "gemini" = "rules";

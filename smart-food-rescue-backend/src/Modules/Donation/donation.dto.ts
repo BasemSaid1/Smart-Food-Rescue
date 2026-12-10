@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  cancelDonationSchema,
   createDonationSchema,
   donationIdParamsSchema,
   listDonationsSchema,
@@ -12,3 +13,4 @@ export type IDonationIdParamsDTO = z.infer<
   typeof donationIdParamsSchema.params
 >;
 export type IListDonationsDTO = z.infer<typeof listDonationsSchema.query>;
+export type ICancelDonationDTO = z.infer<typeof cancelDonationSchema.body>;

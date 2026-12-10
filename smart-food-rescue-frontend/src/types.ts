@@ -92,6 +92,9 @@ export interface Donation {
   createdBy: User | string;
   acceptedBy?: User | string;
   completedAt?: string;
+  // إلغاء التبرع من المتبرع مع السبب
+  cancelledAt?: string;
+  cancellationReason?: string;
   createdAt: string;
   distanceKm?: number;
   eligibility?: Eligibility;
@@ -102,6 +105,59 @@ export interface TimelineEntry {
   at: string;
   by?: string;
   note?: string;
+}
+
+// خط التتبع اللي الباك إند بيرجعه مع كل طلب
+export type TrackingStageKey =
+  | "Requested"
+  | "Accepted"
+  | "PickupScheduled"
+  | "PickupConfirmed"
+  | "PickedUp"
+  | "Delivered"
+  | "Cancelled"
+  | "Rejected";
+
+export type TrackingNextStepKey =
+  | "waitForDonor"
+  | "schedulePickup"
+  | "confirmPickupTime"
+  | "confirmPickup"
+  | "deliver"
+  | "rate"
+  | "done"
+  | "cancelled"
+  | "rejected";
+
+export interface TrackingStage {
+  key: TrackingStageKey;
+  at: string | null;
+  done: boolean;
+}
+
+export interface Tracking {
+  stage: TrackingStageKey;
+  stages: TrackingStage[];
+  nextStep: TrackingNextStepKey;
+  scheduledAt: string | null;
+  overdue: boolean;
+}
+
+export interface RequestPickup {
+  scheduledAt: string;
+  windowMinutes: number;
+  note?: string;
+  by?: string;
+  at?: string;
+  confirmedAt?: string;
+  confirmedBy?: string;
+}
+
+export interface RequestProof {
+  images: string[];
+  note?: string;
+  by?: string;
+  at?: string;
 }
 
 export interface FoodRequest {
@@ -119,6 +175,16 @@ export interface FoodRequest {
   // كود الاستلام 4 أرقام: بيتعمل وقت القبول، المتبرع بيشوفه والجمعية بتكتبه
   pickupCode?: string | null;
   pickupConfirmedAt?: string;
+  // موعد الاستلام المتفق عليه وإثبات الاستلام
+  pickup?: RequestPickup;
+  proofOfDelivery?: RequestProof;
+  // إلغاء الطلب: مين لغاه وليه
+  cancelledBy?: string;
+  cancelledByRole?: Role;
+  cancellationReason?: string;
+  cancelledAt?: string;
+  // التتبع الجاهز للعرض
+  tracking?: Tracking;
   rating?: {
     stars: number;
     comment?: string;
@@ -141,9 +207,11 @@ export interface Notification {
 
 export interface ScoreBreakdown {
   distance: number;
+  need?: number;
   capacity: number;
   urgency: number;
   category: number;
+  reliability?: number;
 }
 
 export interface RankedItem {
@@ -152,6 +220,8 @@ export interface RankedItem {
   distanceKm: number;
   score: number;
   reason: string;
+  // أسباب مقروءة، كل عامل في سطر
+  reasons?: string[];
   breakdown?: ScoreBreakdown;
   eligibility?: EligibilityChecks;
   donation?: Donation | null;
@@ -184,6 +254,47 @@ export interface StatsOverview {
   matchRate: number;
   avgKgPerDonation: number;
   pendingCharities: number;
+  // أرقام التوصيل والمطابقة الجديدة
+  scheduledPickups?: number;
+  overduePickups?: number;
+  proofMissing?: number;
+  cancelledRequests?: number;
+  cancelledDonations?: number;
+  needProfiles?: number;
+  auditEvents?: number;
+  avgRating?: number;
+  ratedDeliveries?: number;
+}
+
+export interface DeliveryStageRow {
+  status: RequestStatus;
+  count: number;
+}
+
+export interface CancellationReasonRow {
+  reason: string;
+  count: number;
+}
+
+export interface CharityNeed {
+  _id?: string;
+  charityId?: string;
+  foodTypes: FoodCategory[];
+  targetKgPerWeek: number | null;
+  areas: string[];
+  dailyCapacityKg: number | null;
+  notes?: string;
+  isActive: boolean;
+}
+
+export interface AuditLogRow {
+  _id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  actorId?: { firstName?: string; lastName?: string; organizationName?: string; role?: Role };
+  meta?: Record<string, unknown>;
+  createdAt: string;
 }
 
 export interface MonthlyPoint {

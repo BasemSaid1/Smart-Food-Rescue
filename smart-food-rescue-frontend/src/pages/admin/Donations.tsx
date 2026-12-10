@@ -4,8 +4,10 @@ import type { Donation } from "../../types";
 import { ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatDate, personName } from "../../lib/format";
+import { useI18n } from "../../lib/i18n";
 
 export const AdminDonations = () => {
+  const { t } = useI18n();
   const [donations, setDonations] = useState<Donation[]>([]);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
@@ -26,19 +28,21 @@ export const AdminDonations = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Donations</h1>
-          <p className="text-sm text-slate-500">Every donation on the platform.</p>
+          <h1 className="text-xl font-semibold">{t("Donations")}</h1>
+          <p className="text-sm text-slate-500">
+            {t("Every donation on the platform.")}
+          </p>
         </div>
         <select
           className="input w-48"
           value={status}
           onChange={(event) => setStatus(event.target.value)}
         >
-          <option value="">All statuses</option>
+          <option value="">{t("All statuses")}</option>
           {["Available", "Reserved", "Completed", "Expired", "Cancelled"].map(
             (option) => (
               <option key={option} value={option}>
-                {option}
+                {t(option)}
               </option>
             ),
           )}
@@ -49,14 +53,14 @@ export const AdminDonations = () => {
       {loading ? <Spinner /> : null}
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
+        <table className="w-full text-start text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-4 py-3">Title</th>
-              <th className="px-4 py-3">Donor</th>
-              <th className="px-4 py-3">Kg</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Created</th>
+              <th className="px-4 py-3">{t("Title")}</th>
+              <th className="px-4 py-3">{t("Donor")}</th>
+              <th className="px-4 py-3">{t("Kg")}</th>
+              <th className="px-4 py-3">{t("Status")}</th>
+              <th className="px-4 py-3">{t("Created")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

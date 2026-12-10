@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { parsePagination } from "../../Utils/pagination";
 import {
+  ICancelDonationDTO,
   ICreateDonationDTO,
   IDonationIdParamsDTO,
   IUpdateDonationDTO,
@@ -33,6 +34,11 @@ import {
 } from "../../Utils/constants/safety";
 import { escapeRegex } from "../../Utils/security/escape-regex";
 import { validateDonationDates } from "../../Utils/donation-dates";
+import {
+  AuditActionEnum,
+  AuditEntityEnum,
+} from "../../DB/Models/audit-log.model";
+import { writeAudit } from "../../Utils/audit/audit";
 
 const creatorFields = "firstName lastName organizationName address phone role";
 
@@ -479,6 +485,84 @@ class DonationService {
     return res.status(200).json({
       status: "success",
       message: "Donation Deleted Successfully",
+    });
+  };
+
+  // إلغاء التبرع مع سبب: بيتسجل في سجل الإدارة والتبرع بيفضل ظاهر للمتبرع
+  cancelDonation = async (req: Request, res: Response): Promise<Response> => {
+    const { donationId }: IDonationIdParamsDTO = req.params as {
+      donationId: string;
+    };
+    const { reason }: ICancelDonationDTO = req.body;
+
+    const donation = await DonationModel.findOne({
+      _id: donationId,
+      createdBy: req.user!._id,
+      freezedAt: { $exists: false },
+    });
+
+    if (!donation)
+      throw new ForbiddenExceptions(
+        "Donation Not Found OR You Are Not Authorized To Delete It",
+      );
+
+    if (donation.status !== DonationStatusEnum.Available)
+      throw new BadRequestsExceptions(
+        "Only available donations can be cancelled",
+      );
+
+    const openRequest = await RequestModel.exists({
+      donationId,
+      status: {
+        $in: [
+          RequestStatusEnum.Pending,
+          RequestStatusEnum.Accepted,
+          RequestStatusEnum.PickedUp,
+        ],
+      },
+    });
+
+    if (openRequest)
+      throw new BadRequestsExceptions(
+        "This donation already has an open request, cancel it first",
+      );
+
+    const now = new Date();
+
+    const updated = await DonationModel.findOneAndUpdate(
+      {
+        _id: donationId,
+        status: DonationStatusEnum.Available,
+        freezedAt: { $exists: false },
+      },
+      {
+        $set: {
+          status: DonationStatusEnum.Cancelled,
+          cancelledAt: now,
+          cancellationReason: reason,
+        },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (!updated)
+      throw new ConflictExceptions(
+        "This donation was changed or is no longer available, reload it and try again",
+      );
+
+    await writeAudit({
+      actorId: req.user!._id,
+      actorRole: req.user!.role,
+      action: AuditActionEnum.DONATION_CANCELLED,
+      entityType: AuditEntityEnum.Donation,
+      entityId: donation._id,
+      meta: { reason, title: donation.title },
+    });
+
+    return res.status(200).json({
+      status: "success",
+      message: "Donation Cancelled Successfully",
+      data: { donation: updated },
     });
   };
 }

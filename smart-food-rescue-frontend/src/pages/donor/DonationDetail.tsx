@@ -11,6 +11,8 @@ import { ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
 import { DonationImages } from "../../components/DonationImages";
 import { formatDateTime, timeLeft } from "../../lib/format";
+import { CancelDialog } from "../../components/CancelDialog";
+import { useI18n } from "../../lib/i18n";
 
 export const DonorDonationDetail = () => {
   const { donationId } = useParams();
@@ -26,6 +28,28 @@ export const DonorDonationDetail = () => {
   const [loading, setLoading] = useState(true);
   const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState("");
+  // إلغاء التبرع بسبب: بيتسجل في سجل الإدارة
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const { t } = useI18n();
+
+  const cancelDonation = async (reason: string) => {
+    if (!donationId) return;
+    setCancelBusy(true);
+    setError("");
+    try {
+      await api(`/donations/${donationId}/cancel`, {
+        method: "PATCH",
+        body: { reason },
+      });
+      setCancelling(false);
+      await load();
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setCancelBusy(false);
+    }
+  };
 
   const load = useCallback(async () => {
     if (!donationId) return;
@@ -76,12 +100,13 @@ export const DonorDonationDetail = () => {
   };
 
   if (loading) return <Spinner />;
-  if (!donation) return <ErrorBox message={error || "Donation not found"} />;
+  if (!donation)
+    return <ErrorBox message={error || t("Donation not found")} />;
 
   return (
     <div className="space-y-6">
       <Link to="/donor" className="text-sm text-brand-700 hover:underline">
-        Back to my donations
+        {t("Back to my donations")}
       </Link>
 
       <div className="card">
@@ -89,7 +114,7 @@ export const DonorDonationDetail = () => {
           <div>
             <h1 className="text-xl font-semibold">{donation.title}</h1>
             <p className="text-sm text-slate-500">
-              {donation.quantityKg} kg - {donation.category} -{" "}
+              {donation.quantityKg} {t("kg")} - {t(donation.category)} -{" "}
               {timeLeft(donation.expiresAt)}
             </p>
           </div>
@@ -104,44 +129,64 @@ export const DonorDonationDetail = () => {
 
         <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <dt className="text-slate-500">Pickup</dt>
+            <dt className="text-slate-500">{t("Pickup")}</dt>
             <dd>{donation.pickupAddress}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">Prepared</dt>
+            <dt className="text-slate-500">{t("Prepared")}</dt>
             <dd>
-              {formatDateTime(donation.preparedAt)} ({donation.storageType})
+              {formatDateTime(donation.preparedAt)} ({t(donation.storageType)})
             </dd>
           </div>
           <div>
-            <dt className="text-slate-500">Available from</dt>
+            <dt className="text-slate-500">{t("Available from")}</dt>
             <dd>{formatDateTime(donation.availableFrom)}</dd>
           </div>
           <div>
-            <dt className="text-slate-500">Expires</dt>
+            <dt className="text-slate-500">{t("Expires")}</dt>
             <dd>{formatDateTime(donation.expiresAt)}</dd>
           </div>
         </dl>
 
         <p className="mt-3 text-xs text-slate-500">
-          Category {donation.category} (
+          {t("Category")} {t(donation.category)} (
           {donation.categorySource === "Gemini"
-            ? "suggested by Gemini, confirmed by you"
-            : "set by you"}
-          ){donation.tags?.length ? ` - tags: ${donation.tags.join(", ")}` : ""}
+            ? t("suggested by Gemini, confirmed by you")
+            : t("set by you")}
+          )
+          {donation.tags?.length
+            ? ` - ${t("tags")}: ${donation.tags.join(", ")}`
+            : ""}
         </p>
         <p className="mt-1 text-xs text-slate-400">
-          Storage limits are educational estimates, not a food safety
-          certificate.
+          {t(
+            "Storage limits are educational estimates, not a food safety certificate.",
+          )}
         </p>
+
+        {donation.status === "Available" ? (
+          <button
+            type="button"
+            className="btn-ghost mt-4"
+            onClick={() => setCancelling(true)}
+          >
+            {t("Cancel donation")}
+          </button>
+        ) : null}
+
+        {donation.status === "Cancelled" && donation.cancellationReason ? (
+          <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700">
+            {t("Cancellation reason")}: {donation.cancellationReason}
+          </p>
+        ) : null}
       </div>
 
       <div className="card space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="font-medium">AI match</p>
+            <p className="font-medium">{t("AI match")}</p>
             <p className="text-sm text-slate-500">
-              Rank nearby charities for this donation.
+              {t("Rank nearby charities for this donation.")}
             </p>
           </div>
           <button
@@ -149,7 +194,7 @@ export const DonorDonationDetail = () => {
             onClick={() => void analyse()}
             disabled={aiLoading}
           >
-            {aiLoading ? "Analysing..." : "Find best charities"}
+            {aiLoading ? t("Analysing...") : t("Find best charities")}
           </button>
         </div>
 
@@ -158,7 +203,7 @@ export const DonorDonationDetail = () => {
         {recommendations.length > 0 ? (
           <>
             <p className="text-xs uppercase tracking-wide text-slate-400">
-              source: {source === "gemini" ? "Gemini" : "built-in rules"}
+              {t("source")}: {source === "gemini" ? "Gemini" : t("built-in rules")}
             </p>
             {classification?.category ? (
               <p className="text-xs text-slate-500">
@@ -180,6 +225,13 @@ export const DonorDonationDetail = () => {
                       {index + 1}. {item.name}
                     </p>
                     <p className="text-xs text-slate-500">{item.reason}</p>
+                    {item.reasons && item.reasons.length > 1 ? (
+                      <ul className="mt-1 list-inside list-disc text-[11px] text-slate-500">
+                        {item.reasons.map((reason) => (
+                          <li key={reason}>{reason}</li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </div>
                   <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
                     {item.score}
@@ -192,7 +244,9 @@ export const DonorDonationDetail = () => {
 
         {rejected.length > 0 ? (
           <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-            <p className="font-medium">Removed by the eligibility filter</p>
+            <p className="font-medium">
+              {t("Removed by the eligibility filter")}
+            </p>
             <ul className="mt-1 space-y-0.5">
               {rejected.map((item) => (
                 <li key={item.id}>
@@ -203,6 +257,15 @@ export const DonorDonationDetail = () => {
           </div>
         ) : null}
       </div>
+
+      {cancelling ? (
+        <CancelDialog
+          title={t("Cancel donation")}
+          busy={cancelBusy}
+          onCancel={() => setCancelling(false)}
+          onConfirm={(reason) => void cancelDonation(reason)}
+        />
+      ) : null}
     </div>
   );
 };

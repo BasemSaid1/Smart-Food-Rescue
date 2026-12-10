@@ -2,8 +2,11 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
 import { ErrorBox } from "../components/Spinner";
+import { LanguageToggle } from "../components/LanguageToggle";
+import { useI18n } from "../lib/i18n";
 
 export const ResetPassword = () => {
+  const { t } = useI18n();
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
   const [password, setPassword] = useState("");
@@ -17,7 +20,7 @@ export const ResetPassword = () => {
     setError("");
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match");
+      setError(t("Passwords do not match"));
       return;
     }
 
@@ -38,26 +41,37 @@ export const ResetPassword = () => {
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-md">
+        <div className="mb-3 flex justify-end">
+          <LanguageToggle />
+        </div>
         <form onSubmit={submit} className="card space-y-4">
-          <h1 className="text-base font-semibold">Choose a new password</h1>
+          <h1 className="text-base font-semibold">
+            {t("Choose a new password")}
+          </h1>
 
           {!token ? (
-            <ErrorBox message="This reset link is missing its token. Request a new one." />
+            <ErrorBox
+              message={t(
+                "This reset link is missing its token. Request a new one.",
+              )}
+            />
           ) : null}
           {error ? <ErrorBox message={error} /> : null}
 
           {done ? (
             <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-              Your password was changed and all other sessions were signed out.{" "}
+              {t(
+                "Your password was changed and all other sessions were signed out.",
+              )}{" "}
               <Link to="/login" className="font-medium underline">
-                Sign in
+                {t("Sign in")}
               </Link>
             </div>
           ) : (
             <>
               <div>
                 <label className="label" htmlFor="password">
-                  New password
+                  {t("New password")}
                 </label>
                 <input
                   id="password"
@@ -73,7 +87,7 @@ export const ResetPassword = () => {
 
               <div>
                 <label className="label" htmlFor="confirmPassword">
-                  Confirm password
+                  {t("Confirm password")}
                 </label>
                 <input
                   id="confirmPassword"
@@ -91,7 +105,7 @@ export const ResetPassword = () => {
                 className="btn-primary w-full"
                 disabled={loading || !token}
               >
-                {loading ? "Saving..." : "Change password"}
+                {loading ? t("Saving...") : t("Change password")}
               </button>
             </>
           )}
@@ -101,7 +115,7 @@ export const ResetPassword = () => {
               to="/forgot-password"
               className="text-brand-700 hover:underline"
             >
-              Request a new link
+              {t("Request a new link")}
             </Link>
           </p>
         </form>

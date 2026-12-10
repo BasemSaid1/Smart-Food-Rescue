@@ -112,6 +112,21 @@ export const updateDonationSchema = {
     }),
 };
 
+export const cancelDonationSchema = {
+  params: z.strictObject({
+    donationId: z
+      .string({ error: "Donation ID must be Required" })
+      .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
+  }),
+  body: z.strictObject({
+    reason: z
+      .string({ error: "A cancellation reason is required" })
+      .trim()
+      .min(3, { error: "Reason must be at least 3 characters" })
+      .max(300),
+  }),
+};
+
 export const donationIdParamsSchema = {
   params: z.strictObject({
     donationId: z

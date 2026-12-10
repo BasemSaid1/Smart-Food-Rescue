@@ -6,9 +6,11 @@ import type { Donation } from "../../types";
 import { CATEGORIES, STORAGE_TYPES } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { distanceLabel, timeLeft } from "../../lib/format";
+import { useI18n } from "../../lib/i18n";
 
 export const CharityBrowse = () => {
   const { user } = useAuth();
+  const { t } = useI18n();
   const [donations, setDonations] = useState<Donation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -53,23 +55,24 @@ export const CharityBrowse = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Available food</h1>
+          <h1 className="text-xl font-semibold">{t("Available food")}</h1>
           <p className="text-sm text-slate-500">
-            {donations.length} donation{donations.length === 1 ? "" : "s"} ready
-            to collect
+            {t("{count} donations ready to collect", {
+              count: donations.length,
+            })}
           </p>
         </div>
         <Link to="/charity/map" className="btn-ghost">
-          Map view
+          {t("Map View")}
         </Link>
       </div>
 
       <div className="card grid gap-3 sm:grid-cols-5">
         <div>
-          <label className="label">Search</label>
+          <label className="label">{t("Search")}</label>
           <input
             className="input"
-            placeholder="bread, rice..."
+            placeholder={t("bread, rice...")}
             value={filters.q}
             onChange={(event) =>
               setFilters((current) => ({ ...current, q: event.target.value }))
@@ -77,7 +80,7 @@ export const CharityBrowse = () => {
           />
         </div>
         <div>
-          <label className="label">Category</label>
+          <label className="label">{t("Category")}</label>
           <select
             className="input"
             value={filters.category}
@@ -88,16 +91,16 @@ export const CharityBrowse = () => {
               }))
             }
           >
-            <option value="">All</option>
+            <option value="">{t("All")}</option>
             {CATEGORIES.map((category) => (
               <option key={category} value={category}>
-                {category}
+                {t(category)}
               </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="label">Storage</label>
+          <label className="label">{t("Storage")}</label>
           <select
             className="input"
             value={filters.storageType}
@@ -108,16 +111,16 @@ export const CharityBrowse = () => {
               }))
             }
           >
-            <option value="">All</option>
+            <option value="">{t("All")}</option>
             {STORAGE_TYPES.map((storage) => (
               <option key={storage} value={storage}>
-                {storage}
+                {t(storage)}
               </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="label">Radius (km)</label>
+          <label className="label">{t("Radius (km)")}</label>
           <input
             type="number"
             min="1"
@@ -143,7 +146,7 @@ export const CharityBrowse = () => {
                 }))
               }
             />
-            Near my location
+            {t("Near my location")}
           </label>
         </div>
       </div>
@@ -151,13 +154,18 @@ export const CharityBrowse = () => {
       {user && !user.location ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
           <p className="font-medium">
-            Your charity has no location saved, so distances are hidden.
+            {t("Your charity has no location saved, so distances are hidden.")}
           </p>
           <p className="mt-1 text-xs">
-            Add it once and every donation will show how far it is from you.
+            {t(
+              "Add it once and every donation will show how far it is from you.",
+            )}
           </p>
-          <Link to="/profile" className="mt-2 inline-block text-xs font-medium underline">
-            Set your location
+          <Link
+            to="/profile"
+            className="mt-2 inline-block text-xs font-medium underline"
+          >
+            {t("Set your location")}
           </Link>
         </div>
       ) : null}
@@ -167,8 +175,8 @@ export const CharityBrowse = () => {
 
       {!loading && donations.length === 0 ? (
         <EmptyState
-          title="No matching donations"
-          hint="Try a wider radius or clear the filters."
+          title={t("No matching donations")}
+          hint={t("Try a wider radius or clear the filters.")}
         />
       ) : null}
 
@@ -182,22 +190,22 @@ export const CharityBrowse = () => {
             <div className="flex items-start justify-between gap-2">
               <p className="font-medium">{donation.title}</p>
               <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
-                {donation.quantityKg} kg
+                {donation.quantityKg} {t("kg")}
               </span>
             </div>
             <p className="mt-1 text-sm text-slate-500">
-              {donation.category} - {donation.pickupAddress}
+              {t(donation.category)} - {donation.pickupAddress}
             </p>
             <p className="mt-3 text-xs text-slate-500">
               {timeLeft(donation.expiresAt)}
               {distanceLabel(donation.distanceKm)
                 ? ` - ${distanceLabel(donation.distanceKm)}`
                 : ""}
-              {` - ${donation.storageType} storage`}
+              {` - ${t(donation.storageType)} ${t("storage")}`}
             </p>
             {donation.eligibility && !donation.eligibility.eligible ? (
               <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
-                Not matchable: {donation.eligibility.reasons.join(", ")}
+                {t("Not matchable")}: {donation.eligibility.reasons.join(", ")}
               </p>
             ) : null}
           </Link>

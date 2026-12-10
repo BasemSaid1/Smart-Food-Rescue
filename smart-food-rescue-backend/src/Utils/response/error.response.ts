@@ -1,5 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { env } from "../../Config/config.service";
+import { translate } from "../i18n/messages";
+import { localizeBody } from "../../Middlewares/localize.middleware";
 
 export interface IError extends Error {
   statusCode?: number;
@@ -65,9 +67,19 @@ export const globalErrorHandler = (
     console.error(err);
   }
 
+  const lang = req.lang ?? "en";
+  const body = localizeBody(
+    {
+      message: err.message || "something went wrong",
+      cause: err.cause,
+    },
+    lang,
+  ) as { message?: string };
+
   res.status(statusCode).json({
-    message: err.message || "something went wrong",
+    // رسالة الخطأ بتظهر للمستخدم، فبتتبعت بلغة الواجهة
+    message: translate(body.message ?? err.message, lang),
     ...(isDev && { stack: err.stack }),
-    cause: err.cause,
+    cause: (body as { cause?: unknown }).cause,
   });
 };

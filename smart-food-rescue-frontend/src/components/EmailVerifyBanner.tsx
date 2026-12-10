@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, errorMessage } from "../lib/api";
+import { useI18n } from "../lib/i18n";
 import { useAuth } from "../lib/auth";
 
 interface VerificationPayload {
@@ -13,6 +14,7 @@ interface VerificationPayload {
 // بيبعت كود 6 أرقام ويتأكد منه، ولو الـ SMTP مش مضبوط الكود بيتطبع في التيرمنال
 // وبيظهر هنا في وضع التطوير.
 export const EmailVerifyBanner = () => {
+  const { t } = useI18n();
   const { user, refreshProfile } = useAuth();
 
   const [step, setStep] = useState<"idle" | "sent" | "done">("idle");
@@ -38,7 +40,9 @@ export const EmailVerifyBanner = () => {
       setMessage(
         response.data.sent
           ? `We sent a 6-digit code to ${user.email}.`
-          : "We could not send the code right now. Please try again in a moment.",
+          : t(
+              "We could not send the code right now. Please try again in a moment.",
+            ),
       );
     } catch (caught) {
       setError(errorMessage(caught));
@@ -60,7 +64,7 @@ export const EmailVerifyBanner = () => {
 
       await refreshProfile();
       setStep("done");
-      setMessage("Your email is verified.");
+      setMessage(t("Your email is verified."));
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -70,7 +74,7 @@ export const EmailVerifyBanner = () => {
 
   return (
     <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      <p className="font-medium">Your email is not verified yet</p>
+      <p className="font-medium">{t("Your email is not verified yet")}</p>
       <p className="mt-1 text-xs">
         New accounts confirm their email during signup. This account was created
         before that step existed, and you can finish it here.
@@ -85,7 +89,7 @@ export const EmailVerifyBanner = () => {
           disabled={busy}
           onClick={() => void sendCode()}
         >
-          {busy ? "Sending..." : "Send verification code"}
+          {busy ? t("Sending...") : t("Send verification code")}
         </button>
       ) : null}
 
@@ -109,7 +113,7 @@ export const EmailVerifyBanner = () => {
             disabled={busy || code.length !== 6}
             type="submit"
           >
-            {busy ? "Checking..." : "Verify email"}
+            {busy ? t("Checking...") : t("Verify email")}
           </button>
           <button
             type="button"

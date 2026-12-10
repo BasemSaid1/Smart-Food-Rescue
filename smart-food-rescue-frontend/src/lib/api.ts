@@ -1,4 +1,5 @@
 import type { ApiResponse } from "../types";
+import { getLang } from "./i18n";
 
 // الفرونت بيكلم نفس الأصل (vite proxy) عشان الكوكيز تشتغل SameSite=Lax.
 // لو VITE_API_URL متسابة على localhost المطلق القديم، بنستخدم المسار النسبي برضه
@@ -74,7 +75,10 @@ const request = async <T>(
   retry = true,
 ): Promise<ApiResponse<T>> => {
   const method = options.method ?? "GET";
-  const headers: Record<string, string> = {};
+  // لغة الواجهة الحالية: الباك إند بيرجع رسائله بالعربي أو الإنجليزي حسبها
+  const headers: Record<string, string> = {
+    "Accept-Language": getLang(),
+  };
 
   if (options.body) headers["Content-Type"] = "application/json";
 

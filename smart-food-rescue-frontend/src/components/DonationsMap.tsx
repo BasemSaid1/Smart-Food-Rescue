@@ -2,6 +2,7 @@ import { MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Donation, Point } from "../types";
+import { useT } from "../lib/i18n";
 import { timeLeft } from "../lib/format";
 
 const donationIcon = L.divIcon({
@@ -29,6 +30,7 @@ export const DonationsMap = ({
   center?: Point;
   self?: { lat: number; lng: number; label?: string };
 }) => {
+  const t = useT();
   const first = donations[0];
 
   const mapCenter: [number, number] = center
@@ -45,7 +47,7 @@ export const DonationsMap = ({
 
         {self ? (
           <Marker position={[self.lat, self.lng]} icon={selfIcon}>
-            <Popup>{self.label ?? "Your location"}</Popup>
+            <Popup>{self.label ?? t("Your location")}</Popup>
           </Marker>
         ) : null}
 

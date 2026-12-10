@@ -429,6 +429,28 @@ export const openApiDocument = {
         responses: { 200: jsonAnswer("Donations"), ...error },
       },
     },
+    "/donations/{donationId}/cancel": {
+      patch: {
+        tags: ["Donations"],
+        summary: "Cancel an available donation with a reason (donor)",
+        parameters: [
+          {
+            in: "path",
+            name: "donationId",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: jsonBody({
+          type: "object",
+          required: ["reason"],
+          properties: {
+            reason: { type: "string", minLength: 3, maxLength: 300 },
+          },
+        }),
+        responses: { 200: jsonAnswer("Donation cancelled"), ...error },
+      },
+    },
     "/donations/{donationId}": {
       get: {
         tags: ["Donations"],
@@ -609,7 +631,7 @@ export const openApiDocument = {
     "/requests/{requestId}/cancel": {
       patch: {
         tags: ["Requests"],
-        summary: "Cancel a pending or accepted request",
+        summary: "Cancel a pending or accepted request with a reason",
         parameters: [
           {
             in: "path",
@@ -618,9 +640,89 @@ export const openApiDocument = {
             schema: { type: "string" },
           },
         ],
+        requestBody: jsonBody({
+          type: "object",
+          required: ["reason"],
+          properties: {
+            reason: { type: "string", minLength: 3, maxLength: 300 },
+          },
+        }),
         responses: { 200: jsonAnswer("Cancelled"), ...error },
       },
     },
+    "/requests/{requestId}/schedule": {
+      patch: {
+        tags: ["Requests"],
+        summary: "Charity schedules the pickup time for an accepted request",
+        parameters: [
+          {
+            in: "path",
+            name: "requestId",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: jsonBody({
+          type: "object",
+          required: ["scheduledAt", "windowMinutes"],
+          properties: {
+            scheduledAt: { type: "string", format: "date-time" },
+            windowMinutes: { type: "integer", minimum: 15, maximum: 240 },
+            note: { type: "string", maxLength: 300 },
+          },
+        }),
+        responses: { 200: jsonAnswer("Pickup scheduled"), ...error },
+      },
+    },
+    "/requests/{requestId}/schedule/confirm": {
+      patch: {
+        tags: ["Requests"],
+        summary: "Donor confirms the pickup time the charity proposed",
+        parameters: [
+          {
+            in: "path",
+            name: "requestId",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: { 200: jsonAnswer("Pickup confirmed"), ...error },
+      },
+    },
+    "/requests/{requestId}/proof": {
+      post: {
+        tags: ["Requests"],
+        summary: "Upload proof of delivery photos (charity)",
+        parameters: [
+          {
+            in: "path",
+            name: "requestId",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                required: ["photos"],
+                properties: {
+                  photos: {
+                    type: "array",
+                    items: { type: "string", format: "binary" },
+                  },
+                  note: { type: "string", maxLength: 300 },
+                },
+              },
+            },
+          },
+        },
+        responses: { 200: jsonAnswer("Proof saved"), ...error },
+      },
+    },
+
     "/notifications": {
       get: {
         tags: ["Notifications"],
@@ -809,6 +911,60 @@ export const openApiDocument = {
         tags: ["Admin"],
         summary: "All requests",
         responses: { 200: jsonAnswer("Requests"), ...error },
+      },
+    },
+    "/admin/audit": {
+      get: {
+        tags: ["Admin"],
+        summary: "Audit log of sensitive actions, newest first",
+        parameters: [
+          {
+            in: "query",
+            name: "action",
+            schema: { type: "string" },
+          },
+          {
+            in: "query",
+            name: "entityType",
+            schema: { type: "string", enum: ["User", "Donation", "Request", "CharityNeed"] },
+          },
+          { in: "query", name: "page", schema: { type: "integer", minimum: 1 } },
+          {
+            in: "query",
+            name: "limit",
+            schema: { type: "integer", minimum: 1, maximum: 100 },
+          },
+        ],
+        responses: { 200: jsonAnswer("Audit logs"), ...error },
+      },
+    },
+    "/needs": {
+      get: {
+        tags: ["Needs"],
+        summary: "The signed-in charity need profile",
+        responses: { 200: jsonAnswer("Need profile"), ...error },
+      },
+      put: {
+        tags: ["Needs"],
+        summary: "Create or update the charity need profile used in matching",
+        requestBody: jsonBody({
+          type: "object",
+          properties: {
+            foodTypes: {
+              type: "array",
+              items: {
+                type: "string",
+                enum: ["Cooked", "Bakery", "Produce", "Dairy", "Canned", "Other"],
+              },
+            },
+            targetKgPerWeek: { type: "number", minimum: 0 },
+            areas: { type: "array", items: { type: "string" } },
+            dailyCapacityKg: { type: "number", minimum: 0 },
+            notes: { type: "string", maxLength: 300 },
+            isActive: { type: "boolean" },
+          },
+        }),
+        responses: { 200: jsonAnswer("Need profile saved"), ...error },
       },
     },
   },

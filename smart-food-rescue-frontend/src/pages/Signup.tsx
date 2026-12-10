@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { ErrorBox } from "../components/Spinner";
+import { LanguageToggle } from "../components/LanguageToggle";
+import { useI18n } from "../lib/i18n";
 import { MapPicker } from "../components/MapPicker";
 import { CATEGORIES } from "../types";
 import type { FoodCategory } from "../types";
@@ -11,6 +13,7 @@ const CAIRO = { lat: 30.0444, lng: 31.2357 };
 
 export const Signup = () => {
   const { login } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   const [role, setRole] = useState<"Donor" | "Charity">("Donor");
@@ -51,7 +54,7 @@ export const Signup = () => {
     setError("");
 
     if (!Number.isFinite(form.lat) || !Number.isFinite(form.lng)) {
-      setError("Pick your place on the map first.");
+      setError(t("Pick your place on the map first."));
       return;
     }
 
@@ -155,11 +158,15 @@ export const Signup = () => {
           <div className="mb-6 flex items-center gap-3">
             <img src="/leaf.svg" alt="" className="h-9 w-9" />
             <div>
-              <h1 className="text-lg font-semibold">Confirm your email</h1>
+              <h1 className="text-lg font-semibold">{t("Confirm your email")}</h1>
               <p className="text-sm text-slate-500">
                 {verification.sent
-                  ? `We sent a 6-digit code to ${verification.email}.`
-                  : "We could not send the code right now. Please tap Send a new code and try again."}
+                  ? t("We sent a 6-digit code to {email}.", {
+                      email: verification.email,
+                    })
+                  : t(
+                      "We could not send the code right now. Please tap Send a new code and try again.",
+                    )}
               </p>
             </div>
           </div>
@@ -168,7 +175,7 @@ export const Signup = () => {
             {verifyError ? <ErrorBox message={verifyError} /> : null}
 
             <div>
-              <label className="label">6-digit code</label>
+              <label className="label">{t("6-digit code")}</label>
               <input
                 className="input text-center text-lg tracking-[0.4em]"
                 inputMode="numeric"
@@ -187,11 +194,11 @@ export const Signup = () => {
               type="submit"
               disabled={verifying || verifyCode.length !== 6}
             >
-              {verifying ? "Checking..." : "Confirm email"}
+              {verifying ? t("Checking...") : t("Confirm email")}
             </button>
 
             <p className="text-xs text-slate-500">
-              You need the code to finish creating your account.
+              {t("You need the code to finish creating your account.")}
             </p>
 
             <div className="flex items-center justify-between text-xs">
@@ -201,10 +208,10 @@ export const Signup = () => {
                 disabled={verifying}
                 onClick={() => void resendCode()}
               >
-                Send a new code
+                {t("Send a new code")}
               </button>
               <Link to="/login" className="text-slate-500 hover:underline">
-                Sign in instead
+                {t("Sign in instead")}
               </Link>
             </div>
           </form>
@@ -219,11 +226,14 @@ export const Signup = () => {
         <div className="mb-6 flex items-center gap-3">
           <img src="/leaf.svg" alt="" className="h-9 w-9" />
           <div>
-            <h1 className="text-lg font-semibold">Create an account</h1>
+            <h1 className="text-lg font-semibold">
+              {t("Create an account")}
+            </h1>
             <p className="text-sm text-slate-500">
-              Join as a food donor or a charity
+              {t("Join as a food donor or a charity")}
             </p>
           </div>
+          <LanguageToggle className="ms-auto" />
         </div>
 
         <form onSubmit={submitForm} className="space-y-4">
@@ -243,15 +253,15 @@ export const Signup = () => {
                   }`}
                 >
                   {option === "Donor"
-                    ? "I have food to donate"
-                    : "I am a charity"}
+                    ? t("I have food to donate")
+                    : t("I am a charity")}
                 </button>
               ))}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="label">First name</label>
+                <label className="label">{t("First name")}</label>
                 <input
                   className="input"
                   value={form.firstName}
@@ -260,7 +270,7 @@ export const Signup = () => {
                 />
               </div>
               <div>
-                <label className="label">Last name</label>
+                <label className="label">{t("Last name")}</label>
                 <input
                   className="input"
                   value={form.lastName}
@@ -274,7 +284,7 @@ export const Signup = () => {
               <>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="label">Organization name</label>
+                    <label className="label">{t("Organization name")}</label>
                     <input
                       className="input"
                       value={form.organizationName}
@@ -285,7 +295,7 @@ export const Signup = () => {
                     />
                   </div>
                   <div>
-                    <label className="label">Daily capacity (kg)</label>
+                    <label className="label">{t("Daily capacity (kg)")}</label>
                     <input
                       type="number"
                       min="0"
@@ -300,7 +310,7 @@ export const Signup = () => {
 
                 <div>
                   <label className="label">
-                    Registration number (optional)
+                    {t("Registration number (optional)")}
                   </label>
                   <input
                     className="input"
@@ -308,12 +318,14 @@ export const Signup = () => {
                     onChange={(event) =>
                       update("registrationNumber", event.target.value)
                     }
-                    placeholder="The charity registration number, if you have one"
+                    placeholder={t(
+                      "The charity registration number, if you have one",
+                    )}
                   />
                 </div>
 
                 <div>
-                  <label className="label">Food you accept</label>
+                  <label className="label">{t("Food you accept")}</label>
                   <div className="flex flex-wrap gap-2">
                     {CATEGORIES.map((category) => {
                       const checked = acceptedCategories.includes(category);
@@ -334,21 +346,22 @@ export const Signup = () => {
                               : "border-slate-200 bg-white text-slate-600"
                           }`}
                         >
-                          {category}
+                          {t(category)}
                         </button>
                       );
                     })}
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
-                    Admin approval is needed before your charity can request
-                    food.
+                    {t(
+                      "Admin approval is needed before your charity can request food.",
+                    )}
                   </p>
                 </div>
               </>
             ) : null}
 
             <div>
-              <label className="label">Email</label>
+              <label className="label">{t("Email")}</label>
               <input
                 type="email"
                 className="input"
@@ -360,7 +373,7 @@ export const Signup = () => {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="label">Password</label>
+                <label className="label">{t("Password")}</label>
                 <input
                   type="password"
                   className="input"
@@ -371,7 +384,7 @@ export const Signup = () => {
                 />
               </div>
               <div>
-                <label className="label">Confirm password</label>
+                <label className="label">{t("Confirm password")}</label>
                 <input
                   type="password"
                   className="input"
@@ -387,7 +400,7 @@ export const Signup = () => {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="label">Phone (optional)</label>
+                <label className="label">{t("Phone (optional)")}</label>
                 <input
                   className="input"
                   value={form.phone}
@@ -396,12 +409,14 @@ export const Signup = () => {
                 />
               </div>
               <div>
-                <label className="label">Address</label>
+                <label className="label">{t("Address")}</label>
                 <input
                   className="input"
                   value={form.address}
                   onChange={(event) => update("address", event.target.value)}
-                  placeholder="Filled from the map when you pick a place"
+                  placeholder={t(
+                    "Filled from the map when you pick a place",
+                  )}
                   required
                   minLength={3}
                 />
@@ -411,18 +426,24 @@ export const Signup = () => {
 
           <div className="card space-y-3">
             <div>
-              <p className="font-medium">Your place on the map</p>
+              <p className="font-medium">{t("Your place on the map")}</p>
               <p className="text-sm text-slate-500">
                 {role === "Charity"
-                  ? "This is your charity address. Donations are ranked for you by distance from this point."
-                  : "This is where charities will collect the food. It is saved with your account and used for every donation."}
+                  ? t(
+                      "This is your charity address. Donations are ranked for you by distance from this point.",
+                    )
+                  : t(
+                      "This is where charities will collect the food. It is saved with your account and used for every donation.",
+                    )}
               </p>
             </div>
 
             <MapPicker
               lat={form.lat}
               lng={form.lng}
-              hint="Search your area, tap the map or drag the pin. Whatever the pin sits on is what gets saved."
+              hint={t(
+                "Search your area, tap the map or drag the pin. Whatever the pin sits on is what gets saved.",
+              )}
               onChange={(lat, lng, label) => {
                 update("lat", lat);
                 update("lng", lng);
@@ -432,13 +453,13 @@ export const Signup = () => {
           </div>
 
           <button className="btn-primary w-full" disabled={loading}>
-            {loading ? "Creating..." : "Create account"}
+            {loading ? t("Creating...") : t("Create an account")}
           </button>
 
           <p className="text-center text-sm text-slate-500">
-            Already registered?{" "}
+            {t("Already registered?")}{" "}
             <Link to="/login" className="text-brand-700 hover:underline">
-              Sign in
+              {t("Sign in")}
             </Link>
           </p>
         </form>

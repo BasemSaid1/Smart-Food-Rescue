@@ -12,6 +12,7 @@ import { api, errorMessage } from "../lib/api";
 import type { ImpactSummary } from "../types";
 import { EmptyState, ErrorBox, Spinner } from "../components/Spinner";
 import { formatDateTime } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 
 const number = (value: number): string => value.toLocaleString("en-GB");
 
@@ -39,6 +40,7 @@ const monthLabel = (key: string): string => {
 };
 
 export const Impact = () => {
+  const { t } = useI18n();
   const [summary, setSummary] = useState<ImpactSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -73,14 +75,15 @@ export const Impact = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Impact</h1>
+          <h1 className="text-xl font-semibold">{t("Impact")}</h1>
           <p className="text-sm text-slate-500">
-            Every number here is calculated from donations that were actually
-            delivered, not typed by hand.
+            {t(
+              "Every number here is calculated from donations that were actually delivered, not typed by hand.",
+            )}
           </p>
         </div>
         <button type="button" className="btn-ghost" onClick={() => void load()}>
-          Refresh
+          {t("Refresh")}
         </button>
       </div>
 
@@ -91,31 +94,37 @@ export const Impact = () => {
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
-              label="Meals rescued"
+              label={t("Meals rescued")}
               value={number(totals.mealsRescued)}
-              hint="Estimated at 2.5 meals per kg"
+              hint={t("Estimated at 2.5 meals per kg")}
             />
             <StatCard
-              label="Food saved"
-              value={`${number(totals.kgRescued)} kg`}
-              hint={`${number(totals.donationsCompleted)} donations completed`}
+              label={t("Food saved")}
+              value={`${number(totals.kgRescued)} ${t("kg")}`}
+              hint={t("{count} donations completed", {
+                count: number(totals.donationsCompleted),
+              })}
             />
             <StatCard
-              label="Charities served"
+              label={t("Charities served")}
               value={number(totals.charitiesServed)}
-              hint={`out of ${number(totals.charitiesRegistered)} registered`}
+              hint={t("out of {count} registered", {
+                count: number(totals.charitiesRegistered),
+              })}
             />
             <StatCard
-              label="Charity rating"
+              label={t("Charity rating")}
               value={
                 totals.averageRating === null
-                  ? "No ratings yet"
+                  ? t("No ratings yet")
                   : `${totals.averageRating.toFixed(1)} / 5`
               }
               hint={
                 totals.ratingsCount > 0
-                  ? `${number(totals.ratingsCount)} ratings from donors`
-                  : "Donors rate the charity after delivery"
+                  ? t("{count} ratings from donors", {
+                      count: number(totals.ratingsCount),
+                    })
+                  : t("Donors rate the charity after delivery")
               }
             />
           </div>
@@ -123,7 +132,7 @@ export const Impact = () => {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="card">
               <p className="text-xs uppercase tracking-wide text-slate-500">
-                Deliveries confirmed
+                {t("Deliveries confirmed")}
               </p>
               <p className="mt-1 text-lg font-semibold">
                 {number(totals.deliveries)}
@@ -148,9 +157,9 @@ export const Impact = () => {
           </div>
 
           <div className="card">
-            <p className="font-medium">Meals rescued per month</p>
+            <p className="font-medium">{t("Meals rescued per month")}</p>
             <p className="mb-3 text-sm text-slate-500">
-              Last six months, from the delivery date of each donation.
+              {t("Last six months, from the delivery date of each donation.")}
             </p>
 
             <div className="h-56 w-full">
@@ -166,8 +175,8 @@ export const Impact = () => {
                   <YAxis tick={{ fontSize: 12 }} stroke="#94a3b8" />
                   <Tooltip
                     formatter={(value: number) => [
-                      `${number(value)} meals`,
-                      "Rescued",
+                      t("{count} meals", { count: number(value) }),
+                      t("Rescued"),
                     ]}
                     labelFormatter={(label: string) => monthLabel(label)}
                   />
@@ -184,24 +193,25 @@ export const Impact = () => {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="card">
-              <p className="font-medium">What gets rescued</p>
+              <p className="font-medium">{t("What gets rescued")}</p>
               <p className="mb-3 text-sm text-slate-500">
-                Delivered weight by food type.
+                {t("Delivered weight by food type.")}
               </p>
 
               {categories.length === 0 ? (
                 <EmptyState
-                  title="No deliveries yet"
-                  hint="This list fills up as donations are completed."
+                  title={t("No deliveries yet")}
+                  hint={t("This list fills up as donations are completed.")}
                 />
               ) : (
                 <ul className="space-y-3">
                   {categories.map((row) => (
                     <li key={row.category}>
                       <div className="flex items-center justify-between text-sm">
-                        <span className="font-medium">{row.category}</span>
+                        <span className="font-medium">{t(row.category)}</span>
                         <span className="text-slate-500">
-                          {number(row.kg)} kg - {number(row.meals)} meals
+                          {number(row.kg)} {t("kg")} - {number(row.meals)}{" "}
+                          {t("meals")}
                         </span>
                       </div>
                       <div className="mt-1 h-2 w-full rounded-full bg-slate-100">
@@ -219,15 +229,17 @@ export const Impact = () => {
             </div>
 
             <div className="card">
-              <p className="font-medium">Top charities</p>
+              <p className="font-medium">{t("Top charities")}</p>
               <p className="mb-3 text-sm text-slate-500">
-                Ranked by the weight they collected.
+                {t("Ranked by the weight they collected.")}
               </p>
 
               {topCharities.length === 0 ? (
                 <EmptyState
-                  title="No charity has collected food yet"
-                  hint="Accepting a request puts a charity on this list once the food is delivered."
+                  title={t("No charity has collected food yet")}
+                  hint={t(
+                    "Accepting a request puts a charity on this list once the food is delivered.",
+                  )}
                 />
               ) : (
                 <ol className="divide-y divide-slate-100">

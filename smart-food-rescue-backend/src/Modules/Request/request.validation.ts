@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const requestIdParam = z.strictObject({
+  requestId: z
+    .string({ error: "Request ID must be Required" })
+    .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
+});
+
 export const createRequestSchema = {
   body: z.strictObject({
     donationId: z
@@ -10,19 +16,11 @@ export const createRequestSchema = {
 };
 
 export const requestIdParamsSchema = {
-  params: z.strictObject({
-    requestId: z
-      .string({ error: "Request ID must be Required" })
-      .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
-  }),
+  params: requestIdParam,
 };
 
 export const rejectRequestSchema = {
-  params: z.strictObject({
-    requestId: z
-      .string({ error: "Request ID must be Required" })
-      .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
-  }),
+  params: requestIdParam,
   // الفرونت ممكن يبعت من غير body، فالـ body نفسه اختياري
   body: z
     .strictObject({
@@ -32,11 +30,7 @@ export const rejectRequestSchema = {
 };
 
 export const pickupRequestSchema = {
-  params: z.strictObject({
-    requestId: z
-      .string({ error: "Request ID must be Required" })
-      .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
-  }),
+  params: requestIdParam,
   // كود الاستلام اللي المتبرع بيديه للجمعية وقت الاستلام
   body: z.strictObject({
     code: z
@@ -45,12 +39,61 @@ export const pickupRequestSchema = {
   }),
 };
 
-export const rateRequestSchema = {
-  params: z.strictObject({
-    requestId: z
-      .string({ error: "Request ID must be Required" })
-      .regex(/^[0-9a-fA-F]{24}$/, { error: "Invalid ID format" }),
+// موعد الاستلام اللي الجمعية بتقترحه
+export const schedulePickupSchema = {
+  params: requestIdParam,
+  body: z.strictObject({
+    scheduledAt: z.coerce.date({
+      error: "Scheduled time must be a valid date",
+    }),
+    windowMinutes: z.coerce
+      .number()
+      .int()
+      .min(15, { error: "windowMinutes must be between 15 and 240" })
+      .max(240, { error: "windowMinutes must be between 15 and 240" })
+      .default(60),
+    note: z.string().trim().max(300).optional(),
   }),
+};
+
+export const confirmPickupSchema = {
+  params: requestIdParam,
+};
+
+// إثبات الاستلام: الصور بتيجي من multer والملاحظة من الـ body
+export const proofSchema = {
+  params: requestIdParam,
+  body: z
+    .object({
+      note: z.string().trim().max(300).optional(),
+    })
+    .optional(),
+};
+
+export const deliverRequestSchema = {
+  params: requestIdParam,
+  body: z
+    .object({
+      note: z.string().trim().max(300).optional(),
+    })
+    .optional(),
+};
+
+export const cancelRequestSchema = {
+  params: requestIdParam,
+  body: z
+    .strictObject({
+      reason: z
+        .string({ error: "A cancellation reason is required" })
+        .trim()
+        .min(3, { error: "Reason must be at least 3 characters" })
+        .max(300),
+    })
+    .optional(),
+};
+
+export const rateRequestSchema = {
+  params: requestIdParam,
   body: z.strictObject({
     stars: z.coerce
       .number({ error: "Stars must be a number" })

@@ -8,6 +8,7 @@ import type { FoodCategory, StorageType } from "../../types";
 
 import { MapPicker } from "../../components/MapPicker";
 import { ErrorBox } from "../../components/Spinner";
+import { useI18n } from "../../lib/i18n";
 
 const MAX_IMAGES = 3;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
@@ -28,6 +29,7 @@ const localInput = (date: Date): string => {
 };
 
 export const NewDonation = () => {
+  const { t } = useI18n();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -128,7 +130,7 @@ export const NewDonation = () => {
     setAiNote("");
 
     if (form.description.trim().length < 10) {
-      setError("Write at least 10 characters in the description first.");
+      setError(t("Write at least 10 characters in the description first."));
       return;
     }
 
@@ -160,13 +162,17 @@ export const NewDonation = () => {
         setSuggestedCategory(response.data.category);
 
         setAiNote(
-          "Gemini suggested this category and tags from your description. Change anything that looks wrong.",
+          t(
+            "Gemini suggested this category and tags from your description. Change anything that looks wrong.",
+          ),
         );
       } else {
         setSuggestedCategory(null);
 
         setAiNote(
-          "Gemini is not available right now, so your own category and tags are used.",
+          t(
+            "Gemini is not available right now, so your own category and tags are used.",
+          ),
         );
       }
     } catch (caught) {
@@ -255,10 +261,10 @@ export const NewDonation = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold">New donation</h1>
+        <h1 className="text-xl font-semibold">{t("New Donation")}</h1>
 
         <p className="text-sm text-slate-500">
-          Add the food details, pickup point and expiry time.
+          {t("Add the food details, pickup point and expiry time.")}
         </p>
       </div>
 
@@ -267,7 +273,7 @@ export const NewDonation = () => {
           {error ? <ErrorBox message={error} /> : null}
 
           <div>
-            <label className="label">Title</label>
+            <label className="label">{t("Title")}</label>
 
             <input
               className="input"
@@ -279,14 +285,16 @@ export const NewDonation = () => {
           </div>
 
           <div>
-            <label className="label">Description (optional)</label>
+            <label className="label">{t("Description (optional)")}</label>
 
             <textarea
               className="input"
               rows={3}
               value={form.description}
               onChange={(event) => update("description", event.target.value)}
-              placeholder="Cooked rice and grilled chicken from tonight's buffet, kept in the fridge"
+              placeholder={t(
+                "Cooked rice and grilled chicken from tonight's buffet, kept in the fridge",
+              )}
             />
 
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -297,8 +305,8 @@ export const NewDonation = () => {
                 disabled={aiLoading}
               >
                 {aiLoading
-                  ? "Reading description..."
-                  : "Read description with AI"}
+                  ? t("Reading description...")
+                  : t("Read description with AI")}
               </button>
 
               {suggestedCategory ? (
@@ -315,7 +323,7 @@ export const NewDonation = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="label">Category</label>
+              <label className="label">{t("Category")}</label>
 
               <select
                 className="input"
@@ -327,14 +335,14 @@ export const NewDonation = () => {
               >
                 {CATEGORIES.map((category) => (
                   <option key={category} value={category}>
-                    {category}
+                    {t(category)}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="label">Quantity (kg)</label>
+              <label className="label">{t("Quantity (kg)")}</label>
 
               <input
                 type="number"
@@ -351,20 +359,22 @@ export const NewDonation = () => {
           </div>
 
           <div>
-            <label className="label">Tags (comma separated, optional)</label>
+            <label className="label">
+              {t("Tags (comma separated, optional)")}
+            </label>
 
             <input
               className="input"
               value={form.tags}
               onChange={(event) => update("tags", event.target.value)}
-              placeholder="rice, chicken"
+              placeholder={t("rice, chicken")}
             />
           </div>
 
           {/* صور التبرع */}
           <div className="space-y-3">
             <div>
-              <label className="label">Donation images (optional)</label>
+              <label className="label">{t("Donation images (optional)")}</label>
 
               <input
                 type="file"
@@ -376,7 +386,9 @@ export const NewDonation = () => {
               />
 
               <p className="mt-1 text-xs text-slate-500">
-                Up to 3 images. PNG, JPG or WEBP. Maximum 5 MB per image.
+                {t(
+                  "Up to 3 images. PNG, JPG or WEBP. Maximum 5 MB per image.",
+                )}
               </p>
             </div>
 
@@ -402,7 +414,7 @@ export const NewDonation = () => {
                       className="btn-ghost shrink-0 text-red-600"
                       onClick={() => removeImage(index)}
                     >
-                      Remove
+                      {t("Remove")}
                     </button>
                   </div>
                 ))}
@@ -411,7 +423,7 @@ export const NewDonation = () => {
           </div>
 
           <div>
-            <label className="label">Pickup address</label>
+            <label className="label">{t("Pickup address")}</label>
 
             <input
               className="input"
@@ -424,7 +436,7 @@ export const NewDonation = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="label">Prepared at</label>
+              <label className="label">{t("Prepared at")}</label>
 
               <input
                 type="datetime-local"
@@ -436,7 +448,7 @@ export const NewDonation = () => {
             </div>
 
             <div>
-              <label className="label">Storage</label>
+              <label className="label">{t("Storage")}</label>
 
               <select
                 className="input"
@@ -445,7 +457,7 @@ export const NewDonation = () => {
               >
                 {STORAGE_TYPES.map((storage) => (
                   <option key={storage} value={storage}>
-                    {storage}
+                    {t(storage)}
                   </option>
                 ))}
               </select>
@@ -454,7 +466,7 @@ export const NewDonation = () => {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="label">Available from</label>
+              <label className="label">{t("Available from")}</label>
 
               <input
                 type="datetime-local"
@@ -468,7 +480,7 @@ export const NewDonation = () => {
             </div>
 
             <div>
-              <label className="label">Expires at</label>
+              <label className="label">{t("Expires at")}</label>
 
               <input
                 type="datetime-local"
@@ -488,16 +500,25 @@ export const NewDonation = () => {
             }`}
           >
             <p>
-              Pickup window {windowHours}h, {form.storageType} storage estimate{" "}
-              {safeHours}h.{" "}
+              {t(
+                "Pickup window {window}h, {storage} storage estimate {safe}h.",
+                {
+                  window: windowHours,
+                  storage: t(form.storageType),
+                  safe: safeHours,
+                },
+              )}{" "}
               {withinEstimate
-                ? "Inside the estimate, so charities can match this donation."
-                : "Over the estimate, so charities will not match this donation."}
+                ? t("Inside the estimate, so charities can match this donation.")
+                : t(
+                    "Over the estimate, so charities will not match this donation.",
+                  )}
             </p>
 
             <p className="mt-1 text-slate-500">
-              Educational estimate, not a food safety certificate. The donor
-              sets the expiry time.
+              {t(
+                "Educational estimate, not a food safety certificate. The donor sets the expiry time.",
+              )}
             </p>
 
             {!withinEstimate ? (
@@ -506,18 +527,20 @@ export const NewDonation = () => {
                 className="mt-2 text-brand-700 hover:underline"
                 onClick={useSafeWindow}
               >
-                Set expiry to the {safeHours}h estimate
+                {t("Set expiry to the {hours}h estimate", {
+                  hours: safeHours,
+                })}
               </button>
             ) : null}
           </div>
 
           <button className="btn-primary w-full" disabled={loading}>
-            {loading ? "Publishing..." : "Publish donation"}
+            {loading ? t("Publishing...") : t("Publish donation")}
           </button>
         </div>
 
         <div className="card space-y-3">
-          <p className="text-sm font-medium">Pickup location</p>
+          <p className="text-sm font-medium">{t("Pickup location")}</p>
 
           <MapPicker
             lat={Number(form.lat)}

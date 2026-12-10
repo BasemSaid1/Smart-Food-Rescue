@@ -5,8 +5,10 @@ import type { Donation } from "../../types";
 import { EmptyState, ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
 import { timeLeft } from "../../lib/format";
+import { useI18n } from "../../lib/i18n";
 
 export const DonorDashboard = () => {
+  const { t } = useI18n();
   const [donations, setDonations] = useState<Donation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -30,36 +32,36 @@ export const DonorDashboard = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold">My donations</h1>
+          <h1 className="text-xl font-semibold">{t("My Donations")}</h1>
           <p className="text-sm text-slate-500">
-            Track what you shared and what got rescued.
+            {t("Track what you shared and what got rescued.")}
           </p>
         </div>
         <Link to="/donor/new" className="btn-primary">
-          New donation
+          {t("New Donation")}
         </Link>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="card">
           <p className="text-xs uppercase tracking-wide text-slate-500">
-            Donations
+            {t("Donations")}
           </p>
           <p className="mt-1 text-2xl font-semibold">{donations.length}</p>
         </div>
         <div className="card">
           <p className="text-xs uppercase tracking-wide text-slate-500">
-            Active now
+            {t("Active now")}
           </p>
           <p className="mt-1 text-2xl font-semibold">{active.length}</p>
         </div>
         <div className="card">
           <p className="text-xs uppercase tracking-wide text-slate-500">
-            Kg rescued
+            {t("Kg rescued")}
           </p>
           <p className="mt-1 text-2xl font-semibold">{totalKg}</p>
           <p className="text-xs text-slate-500">
-            about {Math.round(totalKg * 2.5)} meals
+            {t("about {count} meals", { count: Math.round(totalKg * 2.5) })}
           </p>
         </div>
       </div>
@@ -69,8 +71,10 @@ export const DonorDashboard = () => {
 
       {!loading && donations.length === 0 ? (
         <EmptyState
-          title="No donations yet"
-          hint="Add your first surplus food donation and nearby charities can request it."
+          title={t("No donations yet")}
+          hint={t(
+            "Add your first surplus food donation and nearby charities can request it.",
+          )}
         />
       ) : null}
 
@@ -85,7 +89,7 @@ export const DonorDashboard = () => {
               <div>
                 <p className="font-medium">{donation.title}</p>
                 <p className="text-sm text-slate-500">
-                  {donation.quantityKg} kg - {donation.category}
+                  {donation.quantityKg} {t("kg")} - {t(donation.category)}
                 </p>
               </div>
               <StatusBadge status={donation.status} />

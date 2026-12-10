@@ -63,3 +63,28 @@ export const listAdminRequestsSchema = {
     limit: z.coerce.number().int().min(1).max(50).default(20),
   }),
 };
+
+export const listAuditLogsSchema = {
+  query: z.object({
+    action: z
+      .enum([
+        "CHARITY_APPROVED",
+        "CHARITY_REJECTED",
+        "USER_BLOCKED",
+        "USER_UNBLOCKED",
+        "PASSWORD_RESET_ISSUED",
+        "DONATION_CANCELLED",
+        "REQUEST_ACCEPTED",
+        "REQUEST_CANCELLED",
+        "REQUEST_DELIVERED",
+        "PICKUP_SCHEDULED",
+        "PICKUP_CONFIRMED",
+        "PROOF_UPLOADED",
+        "NEED_UPDATED",
+      ])
+      .optional(),
+    entityType: z.enum(["User", "Donation", "Request", "CharityNeed"]).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+  }),
+};

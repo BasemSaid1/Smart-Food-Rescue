@@ -4,8 +4,10 @@ import type { Donation, FoodRequest, User } from "../../types";
 import { ErrorBox, Spinner } from "../../components/Spinner";
 import { StatusBadge } from "../../components/StatusBadge";
 import { formatDateTime, personName } from "../../lib/format";
+import { useI18n } from "../../lib/i18n";
 
 export const AdminRequests = () => {
+  const { t } = useI18n();
   const [requests, setRequests] = useState<FoodRequest[]>([]);
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
@@ -26,9 +28,9 @@ export const AdminRequests = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Requests</h1>
+          <h1 className="text-xl font-semibold">{t("Requests")}</h1>
           <p className="text-sm text-slate-500">
-            The full request lifecycle across the platform.
+            {t("The full request lifecycle across the platform.")}
           </p>
         </div>
         <select
@@ -36,7 +38,7 @@ export const AdminRequests = () => {
           value={status}
           onChange={(event) => setStatus(event.target.value)}
         >
-          <option value="">All statuses</option>
+          <option value="">{t("All statuses")}</option>
           {[
             "Pending",
             "Accepted",
@@ -46,7 +48,7 @@ export const AdminRequests = () => {
             "Cancelled",
           ].map((option) => (
             <option key={option} value={option}>
-              {option}
+              {t(option)}
             </option>
           ))}
         </select>
@@ -56,13 +58,13 @@ export const AdminRequests = () => {
       {loading ? <Spinner /> : null}
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
+        <table className="w-full text-start text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-4 py-3">Donation</th>
-              <th className="px-4 py-3">Charity</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Created</th>
+              <th className="px-4 py-3">{t("Donation")}</th>
+              <th className="px-4 py-3">{t("Charity")}</th>
+              <th className="px-4 py-3">{t("Status")}</th>
+              <th className="px-4 py-3">{t("Created")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

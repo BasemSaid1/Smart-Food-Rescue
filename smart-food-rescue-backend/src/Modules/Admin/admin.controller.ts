@@ -50,6 +50,12 @@ router.get(
 );
 
 router.get(
+  "/audit",
+  validation(validators.listAuditLogsSchema),
+  adminService.listAuditLogs,
+);
+
+router.get(
   "/requests",
   validation(validators.listAdminRequestsSchema),
   adminService.listRequests,
